@@ -16,7 +16,9 @@ Go verification, vet, preview build, the race suite with disposable TLS PostgreS
 
 The worker stores [optional timing fields](README.md#monitor-webhook-timing) in the original delivery payload. Failed HTTP and TCP attempts can include elapsed time. Only successful probes supply latency. Recovery measures the automatic incident from opening to resolution, including for heartbeat monitors. Retry delays cannot change these values. No migration, new permissions, or changes to email, test sends or infrastructure alerts.
 
-Go module verification, vet, the race suite on disposable TLS PostgreSQL, the isolated worker suite and the local preview build passed. The tests cover a delayed retry, a degraded recovery, zero readings, a missing incident and a clock moving backwards. Local branch only. Before release, check CI and confirm a disposable receiver accepts the optional fields. Rolling back the API stops new fields on future events. Already queued deliveries retain their original payload.
+Go module verification, vet, the race suite on disposable TLS PostgreSQL, the isolated worker suite and the local preview build passed. The tests cover a delayed retry, a degraded recovery, zero readings, a missing incident and a clock moving backwards. The combined race and worker suites also passed with the UX changes. A merge check against [#134](https://github.com/shady-labs/downbad-infra/pull/134) at `d02cc3d` was clean on top of [Admin Reports](https://github.com/shady-labs/downbad-infra/pull/133). The only difference from the tested combination was CLI release documentation.
+
+Branch `feat/webhook-timing` is for review. No production rollout yet. Check the PR for CI and preview results. Before release, confirm a disposable receiver accepts the optional fields. Rolling back the API stops new fields on future events. Already queued deliveries retain their original payload.
 
 ## Workspace UX audit · 27 Dec 2026
 
