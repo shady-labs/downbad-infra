@@ -195,6 +195,7 @@ func TestDeveloperLifecycle(t *testing.T) {
 	request("POST", "/v1/servers", "", key, "{}", "", 403)
 	request("DELETE", "/v1/monitors/a", "", key, "", "", 403)
 	request("GET", "/admin/overview", "", key, "", "", 401)
+	checkReports(t, request, exec, owner, first, second, visit, key, now)
 	request("POST", "/mcp", "", legacy, "{}", "", 401)
 	request("POST", "/mcp", "", key, "{}", "https://unexpected.example", 403)
 	call := request("POST", "/mcp", "", key, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_monitors","arguments":{}}}`, "", 200)
