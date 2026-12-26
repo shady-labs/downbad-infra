@@ -231,7 +231,7 @@ func (h *handler) login(ctx context.Context, key storedKey, next int64, prior, t
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec(ctx, "UPDATE overline.app_passkeys SET counter=$2 WHERE id=$1", key.ID, next); err != nil {
+		if _, err = tx.Exec(ctx, "UPDATE overline.app_passkeys SET counter=$2,last_used=$3 WHERE id=$1", key.ID, next, time.Now().UnixMilli()); err != nil {
 			return err
 		}
 		return insertSession(ctx, tx, key.UserID, member, prior, token)

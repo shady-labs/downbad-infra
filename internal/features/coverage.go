@@ -54,7 +54,7 @@ func (q *request) coverageMatch(v coverageTarget) (string, error) {
 
 // A new check is due immediately. Reusing a monitor never changes its schedule,
 // publication state or any notification settings.
-func (q *request) applyCoverage(server, name, target string, expected *string) (object, error) {
+func (q *request) applyCoverage(server, name, target string, expected *string, createOnly bool) (object, error) {
 	v, err := parseCoverageTarget(target)
 	if err != nil {
 		return nil, err
@@ -71,7 +71,7 @@ func (q *request) applyCoverage(server, name, target string, expected *string) (
 	if err != nil {
 		return nil, err
 	}
-	if expected != nil && *expected != "" && id != *expected {
+	if (createOnly && id != "") || (expected != nil && *expected != "" && id != *expected) {
 		return nil, coverageChanged
 	}
 	created := id == ""
@@ -83,7 +83,11 @@ func (q *request) applyCoverage(server, name, target string, expected *string) (
 		}
 		id = r.body.(object)["id"].(string)
 	}
-	if err = q.exec("INSERT INTO overline.monitor_servers(workspace,monitor,server) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", id, server); err != nil {
+	outcome := "reuse"
+	if created {
+		outcome = "create"
+	}
+	if err = q.changeLink("INSERT INTO overline.monitor_servers(workspace,monitor,server) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", id, server, outcome); err != nil {
 		return nil, err
 	}
 	return object{"state": "linked", "created": created, "monitorId": id}, nil
@@ -93,10 +97,11 @@ func (q *request) addCoverage() (result, error) {
 	target, _ := q.values["monitorTarget"].(string)
 	server, _ := q.values["serverId"].(string)
 	name, _ := q.values["expectedName"].(string)
-	if len(q.values) != 3 || !linkID.MatchString(server) || name == "" || target == "" {
+	createOnly, _ := q.values["createOnly"].(bool)
+	if !(len(q.values) == 3 || (len(q.values) == 4 && createOnly)) || !linkID.MatchString(server) || name == "" || target == "" {
 		return result{}, bad("Confirm the server and endpoint.")
 	}
-	data, err := q.applyCoverage(server, name, target, nil)
+	data, err := q.applyCoverage(server, name, target, nil, createOnly)
 	return ok(data), err
 }
 
@@ -132,7 +137,7 @@ func CompleteCoverage(ctx context.Context, tx pgx.Tx, slug, server string) error
 			return err
 		}
 		q := request{ctx: ctx, tx: sub, slug: slug}
-		result, err := q.applyCoverage(server, name, target, &expected)
+		result, err := q.applyCoverage(server, name, target, &expected, false)
 		if err != nil {
 			return err
 		}

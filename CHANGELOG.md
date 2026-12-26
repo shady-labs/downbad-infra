@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve admin resource identity, expose actual heartbeat receipt time and let owners name passkeys. Add a create-only dashboard link guard and a transactional history of link changes in migration 021.
+
 - Add an opt-in synthetic radar encoder, loopback HTTP and refresh baseline with allocation counts. Record the rejected serialized-cache experiment; retain the existing runtime cache and response behavior.
 
 - Support single-location HTTP checks with signed remote observations and separate coverage gaps. See [HTTP locations](https://github.com/shady-labs/downbad-infra/issues/125).

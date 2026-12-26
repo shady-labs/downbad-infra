@@ -9,7 +9,13 @@ var (
 	ErrNotFound = errors.New("resource not found")
 )
 
+// A missing report for a scheduled job is distinct from an HTTP/TCP check.
+type HeartbeatInfo struct {
+	LastHeartbeatAt *int64 `json:"lastHeartbeatAt"`
+}
+
 type Monitor struct {
+	*HeartbeatInfo
 	Region           string    `json:"region,omitempty"`
 	CoverageGap      *int64    `json:"coverageGap,omitempty"`
 	Freshness        string    `json:"freshness,omitempty"`

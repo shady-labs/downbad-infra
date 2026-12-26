@@ -274,6 +274,18 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		if len(parse(request(token, backup+"list", object{}, 200))["passkeys"].([]any)) != 2 {
 			t.Fatal("missing backup")
 		}
+		list := func() map[string]any {
+			return parse(request(token, backup+"list", object{}, 200))["passkeys"].([]any)[0].(map[string]any)
+		}
+		ref := list()["id"]
+		label := object{"id": ref, "label": "Personal laptop"}
+		request("", backup+"label", label, 401)
+		request(ownerToken, backup+"label", label, 404)
+		request(token, backup+"label", object{"id": ref, "label": strings.Repeat("x", 49)}, 400)
+		request(token, backup+"label", label, 200)
+		if list()["label"] != "Personal laptop" || list()["lastUsed"] == nil {
+			t.Fatal("backup label or usage missing")
+		}
 		login := request("", "/app/auth/login/options", object{}, 200)
 		request("", "/app/auth/login/verify", assertion(parse(login), 1), 200, login.Result().Cookies()[0])
 		exec("UPDATE overline.app_sessions SET expires=0 WHERE token_hash=$1", digest(token))

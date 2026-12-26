@@ -26,9 +26,9 @@ var overviewQueries = []struct {
         (SELECT count(*)::int FROM overline.incidents WHERE workspace=w.slug AND resolved IS NULL) AS incidents
         FROM overline.workspaces w LEFT JOIN overline.app_members m ON m.workspace=w.slug
         LEFT JOIN overline.app_users u ON u.id=m.user_id ORDER BY w.created DESC`, false},
-	{"monitors", `SELECT workspace,name,kind,state,paused,checked,failures
+	{"monitors", `SELECT id,workspace,name,due,kind,state,paused,checked,failures
         FROM overline.monitors ORDER BY checked DESC NULLS LAST`, false},
-	{"servers", `SELECT workspace,name,history->-1->>'time' AS seen,
+	{"servers", `SELECT id,workspace,name,history->-1->>'time' AS seen,
         history->-1->>'cpu' AS cpu,history->-1->>'memoryUsed' AS used,history->-1->>'memory' AS memory,
         history->-1->>'diskUsed' AS disk_used,history->-1->>'disk' AS disk
         FROM overline.servers ORDER BY workspace,name`, false},
