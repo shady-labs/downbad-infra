@@ -198,9 +198,24 @@ func TestDeveloperLifecycle(t *testing.T) {
 	checkReports(t, request, exec, owner, first, second, visit, key, now)
 	request("POST", "/mcp", "", legacy, "{}", "", 401)
 	request("POST", "/mcp", "", key, "{}", "https://unexpected.example", 403)
+	request("POST", "/mcp", "", key, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, "", 200)
+	if data := request("GET", path, first, "", "", "", 200); !strings.Contains(data, `"lastTool":null`) {
+		t.Fatal("listing tools must not count as successful tool use")
+	}
 	call := request("POST", "/mcp", "", key, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_monitors","arguments":{}}}`, "", 200)
 	if !strings.Contains(call, `"result"`) || strings.Contains(call, `"isError":true`) {
 		t.Fatal("scoped MCP tool failed")
+	}
+	request("POST", "/mcp", "", key, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"unknown","arguments":{}}}`, "", 200)
+	var overview struct {
+		Keys []struct {
+			ID, LastTool string
+			LastToolAt   int64
+		}
+	}
+	if json.Unmarshal([]byte(request("GET", path, first, "", "", "", 200)), &overview) != nil || len(overview.Keys) != 1 ||
+		overview.Keys[0].ID != id || overview.Keys[0].LastTool != "list_monitors" || overview.Keys[0].LastToolAt <= 0 {
+		t.Fatal("successful MCP tool call must remain visible on the issuing credential after a later denial")
 	}
 	request("POST", "/v1/deployments", "", key, `{"environment":"dev","commit":"nope"}`, "", 400)
 	request("POST", "/v1/deployments", "", key, `{"environment":"production","commit":"0CFFEE"}`, "", 201)
@@ -210,7 +225,7 @@ func TestDeveloperLifecycle(t *testing.T) {
 	if data := request("GET", path, first, "", "", "", 200); strings.Contains(data, key) || strings.Contains(data, hash(key)) || !strings.Contains(data, "0cffee") || !strings.Contains(data, "MCP request") || !strings.Contains(data, `"scopes":[`) {
 		t.Fatal("unsafe or incomplete key overview")
 	}
-	if data := request("GET", path, second, "", "", "", 200); strings.Contains(data, id) || strings.Contains(data, "0cffee") {
+	if data := request("GET", path, second, "", "", "", 200); strings.Contains(data, id) || strings.Contains(data, "0cffee") || strings.Contains(data, "list_monitors") {
 		t.Fatal("cross-workspace developer data")
 	}
 	request("DELETE", path+"/"+id, second, "", "", origin, 404)

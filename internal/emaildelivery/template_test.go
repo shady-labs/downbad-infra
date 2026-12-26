@@ -14,7 +14,7 @@ func TestEmailLayouts(t *testing.T) {
 	now := time.Date(2026, 12, 26, 23, 45, 0, 0, time.UTC)
 	for _, event := range []string{"verify", "test", "down", "recovery", "infrastructure", "infrastructure_recovery"} {
 		t.Run(event, func(t *testing.T) {
-			d := delivery{event: event, created: now.UnixMilli(), id: "example-only", data: Payload{
+			d := delivery{recipient: "example", event: event, created: now.UnixMilli(), id: "example-only", data: Payload{
 				Name: "checkout-api", Since: now.Add(-7*time.Minute - 42*time.Second).UnixMilli(),
 				Problems: []string{"CPU at or above 90%", "Private check failed"},
 			}}
@@ -32,7 +32,17 @@ func TestEmailLayouts(t *testing.T) {
 					t.Fatal("missing message content")
 				}
 			}
-			if strings.Count(html, "href=") != 1 || strings.Count(html, "src=") != 2 || strings.Count(html, c.Link) != 1 || strings.Count(plain, c.Link) != 1 {
+			links := 1
+			if event != "verify" {
+				links++
+				if c.StopLink == "" || !strings.Contains(plain, c.StopLink) || !strings.Contains(html, c.StopLink) {
+					t.Fatal("missing stop link")
+				}
+				html = strings.ReplaceAll(html, c.StopLink, "#sample-only")
+			} else if c.StopLink != "" {
+				t.Fatal("stop proof in invitation")
+			}
+			if strings.Count(html, "href=") != links || strings.Count(html, "src=") != 2 || strings.Count(html, c.Link) != 1 || strings.Count(plain, c.Link) != 1 {
 				t.Fatal("unexpected link or image count")
 			}
 			for _, name := range []string{"logo", "bot"} {

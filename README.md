@@ -10,11 +10,17 @@ Migration 023 gives the runtime read access. A database maintainer imports revie
 
 ## Uptime suggestions for reporting servers
 
+Creating a check from Infrastructure copies the server name once. Rename it later in **Monitors → Edit**. Matching uses the endpoint. Linking an existing monitor preserves its name.
+
 The dashboard can request an editable host with `GET /app/api/servers/{id}/uptime-hint`. A recent accepted report supplies `suggestedIP`, otherwise an empty string. Only the signed-in workspace and its authorized admin visit can use the route. Normal inventory, public status, bearer clients and MCP do not include this field. No agent upgrade is needed.
 
 Migration 022 stores only the latest outgoing public IP and timestamp on the server. New reports replace or clear it. The suggestion expires after 90 seconds, and scheduled cleanup removes stale values. Creating a monitor saves its target separately. Detection never creates checks or changes saved targets. See [relay setup and validation](docs/reliability.md#uptime-address-suggestions).
 
 ## Workspace context and setup
+
+The monitor list reports the worker’s consecutive failure count when nonzero. A failed attempt below the configured threshold can coexist with a pending or healthy decision. The newest failed sample includes its detail when the observation matches the monitor timestamp. A coverage gap alone never increments this count.
+
+Assistant activity records the most recent successful tool call per credential in the last 1,000 workspace events over 30 days. The same credential can be shared across clients. When diagnosing MCP connections, sign in again for a rejected credential (401). Check grants for 403 and retry later for throttling, temporary service errors or malformed replies.
 
 The dashboard uses workspace-scoped IDs for server and monitor navigation. The admin overview returns those IDs and monitor due times. Always authorize the visit and load the resource in that workspace again. Job history uses `lastHeartbeatAt` (Unix milliseconds, null before the first report), independent of probe execution time.
 
@@ -32,9 +38,13 @@ The Go sender embeds the [alert template](internal/emaildelivery/alert.html). Br
 
 ## Sprint 4.10 · Email alerts
 
+Recipients can review the workspace and masked address before deciding. A temporary error permits retry. Every new test or alert email offers **Stop alerts** for that address in that workspace. The explicit stop cancels queued delivery and removes verification. A message already handed to the provider may still arrive. Other subscriptions stay active. To rejoin after opting out, remove the stopped address from rules, remove the recipient and invite again with their permission. Verification is required again.
+
+Migration 024 adds the stop proof digest and stop time. The dashboard receives the rule ID on creation and delivery IDs on test to track just that action. See [recipient safeguards](docs/reliability.md#email-recipients).
+
 In **Alerts → Create alert → Email**, add verified recipients, choose individual servers or uptime monitors, and configure thresholds, cooldown and recovery. The Go worker handles Brevo delivery separately from webhooks. The [operator guide](docs/email-alerts.md) covers production activation, limits, consent, testing and rollback. Email is disabled without sender settings. No new agent, CLI, MCP or bearer API access is required.
 
-The bundled installer and stable update manifest track [agent v1.5.0](https://github.com/shady-labs/downbad-agent/releases/tag/v1.5.0). During a new enrollment the agent can propose the approved public endpoint for review. An update alone never adds a monitor. To add one to a reporting server use **Add uptime coverage**.
+The bundled installer and stable update manifest track [agent v1.5.1](https://github.com/shady-labs/downbad-agent/releases/tag/v1.5.1). During a new enrollment the agent can propose the approved public endpoint for review. An update alone never adds a monitor. To add one to a reporting server use **Add uptime check**.
 
 God Mode can manage email rules in the workspace being visited. The API logs write requests before dispatch and requires each recipient to verify their own address.
 
@@ -134,7 +144,7 @@ Radar windows include an `until` Unix millisecond timestamp and sparse `buckets`
 
 Authenticated monitor list and detail reads include `visibility` as `private`, `status`, `radar` or `both`. The stored `published` flag selects status page membership. Disabling the page hides both public surfaces. Pausing a monitor removes it from radar. Allow for the public feed cache when changing visibility.
 
-This repository owns the API, background worker, Supabase migrations and agent ingestion. [downbad-agent](https://github.com/shady-labs/downbad-agent) owns the Linux, Windows and macOS clients and installer packaging. The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. The hosted CLI installers now select [v1.1.2](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.2) with the updated terminal library. The Go 1.27.5 API embeds the unmodified signed [v1.5.0 Linux installer](https://github.com/shady-labs/downbad-agent/releases/tag/v1.5.0). The agent release controls its Docker build independently. The signature and digest test pins the reviewed script. On new hosts the v1.5.0 installer schedules signed stable updates. Linux shell setup needs OpenSSL 3 to verify the host helper and user systemd or cron to schedule it. If scheduling fails, monitoring continues. Set DOWNBAD_AUTO_UPDATE=0 on the installer to opt out locally. See [agent updates](https://github.com/shady-labs/downbad-agent/blob/v1.5.0/README.md#agent-updates) for manual controls and removal. Existing desktop commands still download verified assets from [GitHub Releases](https://github.com/shady-labs/downbad-agent/releases).
+This repository owns the API, background worker, Supabase migrations and agent ingestion. [downbad-agent](https://github.com/shady-labs/downbad-agent) owns the Linux, Windows and macOS clients and installer packaging. The [web repository](https://github.com/shady-labs/downbad-interface) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. The hosted CLI installers now select [v1.1.2](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.2) with the updated terminal library. The Go 1.27.5 API embeds the unmodified signed [v1.5.1 Linux installer](https://github.com/shady-labs/downbad-agent/releases/tag/v1.5.1). The agent release controls its Docker build independently. The signature and digest test pins the reviewed script. On new hosts the v1.5.1 installer schedules signed stable updates. Linux shell setup needs OpenSSL 3 to verify the host helper and user systemd or cron to schedule it. If scheduling fails, monitoring continues. Set DOWNBAD_AUTO_UPDATE=0 on the installer to opt out locally. See [agent updates](https://github.com/shady-labs/downbad-agent/blob/v1.5.1/README.md#agent-updates) for manual controls and removal. Existing desktop commands still download verified assets from [GitHub Releases](https://github.com/shady-labs/downbad-agent/releases).
 
 ## Go API and worker
 

@@ -129,7 +129,16 @@ func checkEmailAlerts(t *testing.T, req assistantRequest, exec func(string, ...a
 	confirmation = fmt.Sprintf(`{"token":%q}`, link)
 	req("GET", verify, "", "", "", origin, 404)
 	req("POST", verify, "", "", confirmation, "https://bad.invalid", 403)
+	preview := fmt.Sprintf(`{"token":%q,"action":"preview"}`, link)
+	for range 2 {
+		raw := req("POST", verify, "", "", preview, origin, 200)
+		if strings.Contains(raw, address) || !strings.Contains(raw, "•••@example.invalid") || !strings.Contains(raw, owner) || get().Recipients[0].Verified {
+			t.Fatal("unsafe recipient preview")
+		}
+	}
+	req("POST", verify, "", "", strings.Replace(preview, "preview", "stop", 1), origin, 400)
 	req("POST", verify, "", "", confirmation, origin, 200)
+	req("POST", verify, "", "", preview, origin, 400)
 	req("POST", verify, "", "", confirmation, origin, 400)
 	if !get().Recipients[0].Verified {
 		t.Fatal("confirmation was not persisted")
@@ -208,6 +217,49 @@ func checkEmailAlerts(t *testing.T, req assistantRequest, exec func(string, ...a
 	if len(snap.Rules) != 1 || len(snap.Rules[0].RecipientIDs) != 2 {
 		t.Fatal("multiple recipients")
 	}
+	// Exercise the real renderer and a claimed job without a provider.
+	exec("INSERT INTO overline.email_outbox(workspace,id,recipient,rule,event,due,created) VALUES($1,$2,$3,$4,'test',$5,$5)", owner, uuid.NewString(), id, snap.Rules[0].ID, time.Now().UnixMilli())
+	jobs, err = sender.Claim(t.Context(), pool, owner, time.Now(), 1)
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("claim test %v", err)
+	}
+	var stop string
+	func() {
+		prev := http.DefaultTransport
+		defer func() { http.DefaultTransport = prev }()
+		http.DefaultTransport = recordEmail(func(r *http.Request) (*http.Response, error) {
+			var msg struct{ TextContent, HTMLContent string }
+			if json.NewDecoder(r.Body).Decode(&msg) != nil {
+				t.Fatal("bad email")
+			}
+			_, stop, _ = strings.Cut(msg.TextContent, "https://pilot.example.invalid/app#stop-email=")
+			if len(stop) != 43 || !strings.Contains(msg.HTMLContent, stop) {
+				t.Fatal("missing stop action")
+			}
+			return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader("{}")), Header: make(http.Header)}, nil
+		})
+		if err := jobs[0].Run(t.Context(), time.Now); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	action := func(op string) string { return fmt.Sprintf(`{"token":%q,"action":%q}`, stop, op) }
+	req("POST", verify, "", "", action("preview"), origin, 400)
+	req("POST", verify, "", "", action("stop"), "https://other.invalid", 403)
+	req("POST", verify, "", "", action("preview-stop"), origin, 200)
+	if !get().Recipients[0].Verified {
+		t.Fatal("preview changed subscription")
+	}
+	exec("INSERT INTO overline.email_outbox(workspace,id,recipient,rule,event,due,created) SELECT workspace,gen_random_uuid()::text,recipient,rule,'test',$3,$3 FROM overline.email_targets WHERE workspace=$1 AND rule=$2", owner, snap.Rules[0].ID, time.Now().UnixMilli())
+	sibling := uuid.NewString()
+	exec("INSERT INTO overline.email_recipients(workspace,id,email,verified,created) VALUES($1,$2,$3,true,1)", other, sibling, address)
+	req("POST", verify, "", "", action("stop"), origin, 200)
+	req("POST", verify, "", "", action("stop"), origin, 400)
+	post(inbox, payload, 409)
+	var isolated bool
+	if err := pool.QueryRow(t.Context(), "SELECT EXISTS(SELECT FROM overline.email_recipients WHERE workspace=$1 AND id=$2 AND verified) AND EXISTS(SELECT FROM overline.email_outbox WHERE workspace=$3 AND recipient=$4 AND state='cancelled') AND EXISTS(SELECT FROM overline.email_outbox WHERE workspace=$3 AND recipient=$5 AND state='queued')", other, sibling, owner, id, otherID).Scan(&isolated); err != nil || !isolated {
+		t.Fatal("opt-out scope", err)
+	}
+	exec("DELETE FROM overline.email_recipients WHERE workspace=$1 AND id=$2", other, sibling)
 	req("DELETE", rules+"/"+snap.Rules[0].ID, first, "", "", origin, 200, owner)
 	req("DELETE", inbox+"/"+id, first, "", "", origin, 200, owner)
 	req("DELETE", inbox+"/"+otherID, first, "", "", origin, 200, owner)

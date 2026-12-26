@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Preview email consent, retry transient failures and stop alerts for one workspace. Migration 024 preserves separate recipient decisions. Rule and delivery receipts identify the exact operation.
+- Distinguish retrying checks from confirmed outages and record successful tool use per credential. The CLI candidate v1.1.3 distinguishes authorization, rate limits and service failures.
+- Pin the verified [agent v1.5.1](https://github.com/shady-labs/downbad-agent/releases/tag/v1.5.1) installer and signed manifest for clearer recovery guidance.
+
+- New website and port checks created from Infrastructure inherit the server name. Linking an existing monitor keeps its name.
+
 - Add a platform-admin report archive in migration 023. Serve metadata, audited documents and on-demand screenshots through separate session checks.
 
 - Suggest the public address observed on a recent agent report for external uptime setup. Migration 022 keeps the latest observation separate from history. Recheck the suggestion on creation, ignore unsigned gateway hints and keep agent reporting compatible.

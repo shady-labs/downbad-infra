@@ -1,5 +1,9 @@
 # down bad API
 
+## Workspace review safeguards
+
+Keep current monitor decisions, individual attempts and coverage gaps distinct. Test duplicate reuse and name inheritance against the locked server, with no retroactive rename. Retest email preview, consent, scoped opt-out, provider failures and queued delivery on disposable TLS PostgreSQL before changing the sender. Keep CLI login advice specific to authentication failures. See [reliability contracts](docs/reliability.md).
+
 ## Sprint 4.9 setup
 
 Keep the reviewed endpoint on the expiring machine request. No browser polling side effects or new bearer scopes. Verify the issuer, workspace, exact server, first sample and desktop service signal before creating or reusing a private monitor. Keep link creation atomic. Never attach a different target’s history after an edit. Test both arrival orders, quota changes, stale and denied approvals, reused checks, compatibility and existing-host recovery through the TLS fixture. See the [setup contract](docs/reliability.md#connect--monitor).

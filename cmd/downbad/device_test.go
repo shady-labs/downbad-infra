@@ -3,12 +3,19 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 )
+
+type brokenMCPResponse struct{}
+
+func (brokenMCPResponse) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("truncated{"))}, nil
+}
 
 func TestBrowserGrantAndStdio(t *testing.T) {
 	dir := t.TempDir()
@@ -69,6 +76,18 @@ func TestBrowserGrantAndStdio(t *testing.T) {
 	var out bytes.Buffer
 	if c.bridge(strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`), &out) != nil || !json.Valid(out.Bytes()) || bytes.Contains(out.Bytes(), []byte(token)) {
 		t.Fatal("unsafe stdio response")
+	}
+	for code, hint := range map[int]string{401: "login --mcp", 403: "permission denied", 429: "rate limit", 503: "temporarily unavailable", 400: "request rejected"} {
+		transport.Transport = mock(func(*http.Request) (int, any) { return code, object{"sensitive": token} })
+		out.Reset()
+		e := c.bridge(strings.NewReader("{}"), &out)
+		if e == nil || !strings.Contains(e.Error(), hint) || strings.Contains(e.Error(), token) || strings.Contains(e.Error(), "login") != (code == 401) || out.Len() != 0 {
+			t.Fatalf("invalid error handling for %d", code)
+		}
+	}
+	transport.Transport = brokenMCPResponse{}
+	if err := c.bridge(strings.NewReader("{}"), &out); err == nil || !strings.Contains(err.Error(), "unreadable") || out.Len() != 0 {
+		t.Fatal("malformed response must be retryable without signing in again")
 	}
 	c.origin = "https://other.invalid"
 	if c.bridge(strings.NewReader("{}"), &out) == nil {

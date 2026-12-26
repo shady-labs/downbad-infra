@@ -1,14 +1,14 @@
 ## Should I upgrade?
 
-This maintenance release builds the CLI with Go 1.27.5 and updates its terminal library. You can keep your existing sign-in and configuration. Use the installer or replace your CLI binary to upgrade. The monitoring agent is a separate download.
+Upgrade if your assistant uses the local MCP bridge. It now tells you when to reconnect, review permissions, wait for a rate limit or retry a temporary error. You can keep your existing sign-in and configuration. Use the installer or replace your CLI binary to upgrade. The monitoring agent is a separate download.
 
 ## What to check
 
-Run `downbad version` and `downbad status`. If you manage monitors through `downbad.yaml`, run `downbad plan` before changing an endpoint. The [target replacement guide](https://github.com/shady-labs/downbad-infra/blob/cli-v1.1.2/docs/cli.md#replacing-a-target) covers explicit confirmation and preserving existing checks.
+Run `downbad version` and `downbad status`. If you manage monitors through `downbad.yaml`, run `downbad plan` before changing an endpoint. The [target replacement guide](https://github.com/shady-labs/downbad-infra/blob/cli-v1.1.3/docs/cli.md#replacing-a-target) covers explicit confirmation and preserving existing checks.
 
 ## Install and verify
 
-Use the assets below for v1.1.2. The [dashboard installer](https://cockblock.vercel.app/app#developers) stays on the previous verified version until promotion. It requires a recent GitHub CLI to verify the signed checksum manifest. See the [CLI guide](https://github.com/shady-labs/downbad-infra/blob/master/docs/cli.md) for verification and rollback.
+Use the assets below for v1.1.3. The [dashboard installer](https://cockblock.vercel.app/app#developers) stays on the previous verified version until promotion. It requires a recent GitHub CLI to verify the signed checksum manifest. See the [CLI guide](https://github.com/shady-labs/downbad-infra/blob/master/docs/cli.md) for verification and rollback.
 
 | System | Intel / AMD 64-bit | ARM64 |
 | --- | --- | --- |

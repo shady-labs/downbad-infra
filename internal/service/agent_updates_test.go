@@ -101,6 +101,27 @@ func checkAgentUpdates(t *testing.T, router http.Handler, request assistantReque
 	if json.Unmarshal([]byte(rawResult), &added) != nil || !added.Created || added.MonitorID == "" {
 		t.Fatal("fresh suggestion not linked")
 	}
+	assertName := func(want string) {
+		t.Helper()
+		var monitors struct {
+			Items []struct{ ID, Name, Target string }
+		}
+		raw := request("GET", "/app/api/monitors", first, "", "", origin, 200, owner)
+		if err := json.Unmarshal([]byte(raw), &monitors); err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range monitors.Items {
+			if m.ID == added.MonitorID && m.Name == want && m.Target == "8.8.8.8:443" {
+				return
+			}
+		}
+		t.Fatal("wrong linked monitor name or target")
+	}
+	assertName("Lifecycle")
+	request("PATCH", "/app/api/monitors/"+added.MonitorID, first, "", `{"name":"Custom label"}`, origin, 200, owner)
+	reuse := `{"serverId":"` + machine.ID + `","expectedName":"Lifecycle","monitorTarget":"8.8.8.8:443"}`
+	request("POST", "/app/api/links", first, "", reuse, origin, 200, owner)
+	assertName("Custom label")
 	request("DELETE", "/app/api/monitors/"+added.MonitorID, first, "", "", origin, 204, owner)
 	latest := read()
 	if latest["version"] != "v1.4.0" || latest["reportedAt"] == float64(0) {
