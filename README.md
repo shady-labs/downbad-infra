@@ -2,6 +2,14 @@
 
 [Current priorities and pending decisions](HANDOFF.md#current-priorities-and-pending-decisions) · [Live delivery board](https://github.com/orgs/shady-labs/projects/1/views/2) · [Roadmap](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md)
 
+## Workspace context and setup
+
+The dashboard uses workspace-scoped IDs for server and monitor navigation. The admin overview returns those IDs and monitor due times. Always authorize the visit and load the resource in that workspace again. Job history uses `lastHeartbeatAt` (Unix milliseconds, null before the first report), independent of probe execution time.
+
+A browser adding uptime to an existing server sends `createOnly: true` with the server ID, expected name and target on `POST /app/api/links`. A matching check returns 409 for explicit review. Confirming an existing check uses the original monitor ID and expected target. Legacy clients and approved combined enrollments retain their previous reuse behavior. Migration 021 records link, unlink, create and reuse transitions atomically without targets or hostnames. Runtime access to that history is insert-only.
+
+Passkey lists include an opaque display ID, label and last known use. Send `{id, label}` to `POST /app/auth/passkeys/label` as the signed-in owner. An empty label clears it. No credential values are required. Labels are limited to 48 characters.
+
 See the [HTTP location guide](docs/http-locations.md) for optional Mumbai and Singapore probes, the US East default, authenticated deployment, capacity limits, verification and rollback. Migration 020 records historical evidence separately from current settings.
 
 For work still on a branch, check the [open PRs](https://github.com/shady-labs/downbad-infra/pulls) and their [parallel work notes](AGENTS.md#keep-parallel-work-visible).

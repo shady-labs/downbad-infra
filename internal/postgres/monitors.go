@@ -19,7 +19,7 @@ type reader struct {
 }
 
 const columns = `m.id,m.name,m.kind,CASE WHEN m.kind='http' THEN m.region ELSE '' END,m.coverage_gap,m.target,m.state,m.period,m.timeout,m.slow,
-	m.threshold,m.published,m.paused,m.checked,m.created,
+	m.threshold,m.published,m.paused,m.checked,m.created,CASE WHEN m.kind='heartbeat' THEN m.heartbeat END,
  CASE WHEN w.page_enabled AND m.published THEN
    CASE WHEN c.id IS NULL THEN 'status' ELSE 'both' END
  WHEN c.id IS NOT NULL THEN 'radar' ELSE 'private' END`
@@ -34,17 +34,21 @@ type scanner interface{ Scan(...any) error }
 
 func scanMonitor(row scanner, includeRecent bool) (monitorapi.Monitor, error) {
 	var item monitorapi.Monitor
+	var heartbeat *int64
 	var recent []byte
 	fields := []any{
 		&item.ID, &item.Name, &item.Type, &item.Region, &item.CoverageGap, &item.Target, &item.Status, &item.IntervalSeconds,
 		&item.TimeoutSeconds, &item.SlowMS, &item.FailureThreshold, &item.Published, &item.Paused,
-		&item.CheckedAt, &item.CreatedAt, &item.Visibility,
+		&item.CheckedAt, &item.CreatedAt, &heartbeat, &item.Visibility,
 	}
 	if includeRecent {
 		fields = append(fields, &recent)
 	}
 	if err := row.Scan(fields...); err != nil {
 		return monitorapi.Monitor{}, err
+	}
+	if item.Type == "heartbeat" {
+		item.HeartbeatInfo = &monitorapi.HeartbeatInfo{LastHeartbeatAt: heartbeat}
 	}
 	if item.Paused {
 		item.Status = "paused"

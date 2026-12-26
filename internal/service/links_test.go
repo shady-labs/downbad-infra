@@ -127,4 +127,29 @@ func checkDashboardLinks(t *testing.T, request assistantRequest, exec func(strin
 	exec("INSERT INTO overline.monitors(workspace,id,name,kind,period,timeout,slow,threshold,published,created,due) VALUES($1,$2,'Task','heartbeat',120,8,500,2,false,0,123456)", owner, extra)
 	request("POST", path, first, "", withTarget(extra, local, ""), origin, 204, owner)
 	list(first, owner, 1)
+	readJob := func() any {
+		raw := request("GET", "/app/api/monitors", first, "", "", origin, 200, owner)
+		var data struct{ Items []map[string]any }
+		if err := json.Unmarshal([]byte(raw), &data); err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range data.Items {
+			v, ok := m["lastHeartbeatAt"]
+			if ok != (m["type"] == "heartbeat") {
+				t.Fatal("unexpected heartbeat projection")
+			}
+			if m["id"] == extra {
+				return v
+			}
+		}
+		t.Fatal("job not found")
+		return nil
+	}
+	if readJob() != nil {
+		t.Fatal("unexpected first report")
+	}
+	exec("UPDATE overline.monitors SET checked=5678,heartbeat=1234 WHERE workspace=$1 AND id=$2", owner, extra)
+	if readJob() != float64(1234) {
+		t.Fatal("heartbeat should show receipt time")
+	}
 }

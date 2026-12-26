@@ -267,4 +267,8 @@ func TestDeveloperLifecycle(t *testing.T) {
 	checkCLI(key, false)
 	scoped(issued.Token)
 	checkAssistant(t, request, exec, owner, other, first, second, monitorID)
+	var kinds int
+	if err := admin.QueryRow(ctx, "SELECT count(DISTINCT outcome) FROM overline.link_events WHERE workspace=$1", owner).Scan(&kinds); err != nil || kinds != 4 {
+		t.Fatalf("link audit outcomes %d: %v", kinds, err)
+	}
 }

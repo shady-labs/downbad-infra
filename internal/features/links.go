@@ -62,5 +62,18 @@ func (q *request) links() (result, error) {
 		}
 		stmt = "INSERT INTO overline.monitor_servers (workspace,monitor,server) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING"
 	}
-	return result{http.StatusNoContent, nil}, q.exec(stmt, monitor, server)
+	outcome := "unlink"
+	if linked {
+		outcome = "link"
+	}
+	return result{http.StatusNoContent, nil}, q.changeLink(stmt, monitor, server, outcome)
+}
+
+// The event commits with the association. Idempotent retries produce no event.
+func (q *request) changeLink(stmt, monitor, server, outcome string) error {
+	tag, err := q.tx.Exec(q.ctx, stmt, q.slug, monitor, server)
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	return q.exec("INSERT INTO overline.link_events(workspace,monitor,server,outcome) VALUES ($1,$2,$3,$4)", monitor, server, outcome)
 }

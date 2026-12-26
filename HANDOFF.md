@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Workspace UX audit · 27 Dec 2026
+
+API candidate for [interface #97](https://github.com/shady-labs/downbad-interface/issues/97) and the four UX packages. Deploy this PR first. Migration 021 adds passkey display metadata and an insert-only link event table. The public monitor contract adds heartbeat receipt time only to scheduled jobs. Reusing an endpoint through combined enrollment still works. A dashboard create-only race now returns 409 for review. The admin overview carries exact IDs and due timestamps.
+
+Local checks include disposable PostgreSQL migration, account isolation, shared monitor IDs, coverage reuse, worker and browser tests. The PR holds final run results and live evidence. Before merging web, check the production build ledger, runtime privileges, health and a fresh worker heartbeat. Roll back the executable if needed, leave additive SQL in place and fix schema forward. Owners should decide a retention window for link events before growing the pilot. No agent, CLI, scheduler or regional deployment requested.
+
 ## Radar synthetic baseline · 26 Dec 2026
 
 Test-only baseline and local experiment evidence, prepared for a draft PR after focused QA/Optimisation review. Backend owns the baseline, related documentation and subsequent PR checks/review fixes. No deployment, schema or runtime change is part of this work. The API handler and existing tests were restored byte-for-byte after rejecting a serialized-cache candidate. Keep #69 and #73 open and their native dependency unchanged; this does not cover the other API routes, SQL/pool profiling, worker lag, instrumentation overhead or sustainable throughput in #69.

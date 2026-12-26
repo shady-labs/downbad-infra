@@ -3,9 +3,13 @@ package identity
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -31,6 +35,31 @@ func (h *handler) backup(w http.ResponseWriter, r *http.Request, token, step str
 	if err != nil {
 		return err
 	}
+	if step == "label" {
+		var input struct {
+			ID    string
+			Label *string
+		}
+		if json.Unmarshal(data, &input) != nil || input.Label == nil || uuid.Validate(input.ID) != nil || len(input.ID) != 36 {
+			return fail(400, "Choose a passkey and provide its label.")
+		}
+		label := strings.TrimSpace(*input.Label)
+		if utf8.RuneCountInString(label) > 48 || strings.IndexFunc(label, unicode.IsControl) >= 0 {
+			return fail(400, "Use up to 48 characters on one line.")
+		}
+		tag, err := h.pool.Exec(ctx, `UPDATE overline.app_passkeys p SET label=$1
+    WHERE p.user_id=$2 AND p.display_id=$3::uuid AND EXISTS(
+      SELECT 1 FROM overline.app_sessions s JOIN overline.app_users u ON u.id=s.user_id
+      WHERE s.user_id=p.user_id AND s.token_hash=$4 AND s.expires>$5 AND NOT u.suspended)`, label, user.ID, input.ID, session, time.Now().UnixMilli())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return fail(404, "Passkey unavailable. Refresh your list.")
+		}
+		apihttp.DashboardJSON(w, 200, object{"ok": true})
+		return nil
+	}
 	binding := object{"session": session, "user": user.ID}
 	if step == "options" {
 		opts, sd, err := h.web.BeginDiscoverableLogin()
@@ -39,20 +68,25 @@ func (h *handler) backup(w http.ResponseWriter, r *http.Request, token, step str
 		}
 		return h.issueChallenge(w, r, "backup_proof", sd.Challenge, opts.Response, binding)
 	}
-	rows, err := h.pool.Query(ctx, `SELECT p.id,coalesce(p.created,u.created) FROM overline.app_passkeys p JOIN overline.app_users u ON u.id=p.user_id WHERE p.user_id=$1 ORDER BY 2`, user.ID)
+	rows, err := h.pool.Query(ctx, `SELECT p.id,coalesce(p.created,u.created),p.display_id::text,p.label,p.last_used FROM overline.app_passkeys p JOIN overline.app_users u ON u.id=p.user_id WHERE p.user_id=$1 ORDER BY 2`, user.ID)
 	if err != nil {
 		return err
 	}
 	var exclude []protocol.CredentialDescriptor
 	keys, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (object, error) {
-		var id string
+		var id, display, label string
+		var last *int64
 		var at int64
-		if e := row.Scan(&id, &at); e != nil {
+		if e := row.Scan(&id, &at, &display, &label, &last); e != nil {
 			return nil, e
 		}
 		raw, e := base64.RawURLEncoding.DecodeString(id)
 		exclude = append(exclude, protocol.CredentialDescriptor{Type: protocol.PublicKeyCredentialType, CredentialID: raw})
-		return object{"createdAt": at}, e
+		item := object{"createdAt": at, "id": display, "label": label}
+		if last != nil {
+			item["lastUsed"] = *last
+		}
+		return item, e
 	})
 	if err != nil {
 		return err
@@ -81,7 +115,7 @@ func (h *handler) backup(w http.ResponseWriter, r *http.Request, token, step str
 		if key.UserID != user.ID {
 			return fail(403, "Use a passkey for this account.")
 		}
-		tag, err := h.pool.Exec(ctx, "UPDATE overline.app_passkeys SET counter=$1 WHERE id=$2 AND user_id=$3 AND counter=$4", next, key.ID, user.ID, key.Counter)
+		tag, err := h.pool.Exec(ctx, "UPDATE overline.app_passkeys SET counter=$1,last_used=$5 WHERE id=$2 AND user_id=$3 AND counter=$4", next, key.ID, user.ID, key.Counter, time.Now().UnixMilli())
 		if err != nil {
 			return err
 		}

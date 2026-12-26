@@ -164,6 +164,8 @@ func checkCombined(t *testing.T, request assistantRequest, exec func(string, ...
 				} else if mode == "reuse" && (v.Coverage.Created || v.Coverage.MonitorID != original) {
 					t.Fatal("did not reuse")
 				}
+				// A check appeared after the dashboard's initial review.
+				request("POST", "/app/api/links", first, "", strings.TrimSuffix(payload, "}")+`,"createOnly":true}`, origin, 409, owner)
 				result := request("POST", "/app/api/links", first, "", payload, origin, 200, owner)
 				if !strings.Contains(result, v.Coverage.MonitorID) || !strings.Contains(result, `"created":false`) {
 					t.Fatal("retry duplicated a monitor")
