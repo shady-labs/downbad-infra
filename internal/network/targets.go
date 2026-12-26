@@ -10,6 +10,15 @@ import (
 	whatwg "github.com/nationallibraryofnorway/whatwg-url/url"
 )
 
+// PublicIP accepts one bare, routable IP literal. A hint grants no probe authority.
+func PublicIP(raw string) string {
+	addr, err := netip.ParseAddr(raw)
+	if err != nil || !publicAddress(addr.Unmap()) {
+		return ""
+	}
+	return addr.Unmap().String()
+}
+
 // Endpoint canonicalizes before validating IPs so alternate IPv4 spellings,
 // Unicode domains, escapes and dot segments follow the WHATWG URL rules.
 func Endpoint(value string) (string, error) {

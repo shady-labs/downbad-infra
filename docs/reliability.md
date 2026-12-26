@@ -2,6 +2,13 @@
 
 ## Monitor and server links
 
+### Uptime address suggestions
+
+- Only a successful agent report can replace the previous observation. Ignore IP chains, private and reserved addresses. Direct Vercel requests use the platform source header. The Express route sets a dedicated gateway marker and signs the edge IP, timestamp and exact authorization value using HMAC-SHA256. Relay signatures expire after 60 seconds with up to 10 seconds of forward clock skew. Never log the signed input, IP, credentials or relay headers.
+- Configure the same randomly generated 32-byte hex string in `DOWNBAD_REPORT_RELAY_KEY` as a sensitive production variable on both Vercel projects. Keep it out of preview and source. Rotate on both projects together, then redeploy API followed by web. A missing key, bad signature or unrecognized address suppresses the relay suggestion while allowing normal authenticated reporting. A signature authenticates the observation only. It does not grant access.
+- A hint never establishes reachability. NAT, VPNs and shared gateways can give multiple hosts the same egress. A private service still needs a local check. For public HTTPS, use a hostname covered by the certificate.
+- The dashboard requests a hint only while setting up a specific server. No IP history is added to telemetry. The worker clears stale observations on the cleanup cycle. A suggestion must match the latest sample and be at most 90 seconds old. When saving the suggested host, pass `useReportIP: true` together with `createOnly: true`. The API checks the exact host again under the server lock. A stale result returns 409. Keep manual entry, explicit link review and approved combined enrollment independent.
+
 ### Connect & monitor
 
 1. The machine can include `monitorTarget` in `POST /v1/authorization/start`. The response echoes it exactly. Only machine enrollment may propose this field. An older agent can omit it and the user can choose an endpoint in the browser. Host-only enrollment remains unchanged. Keep endpoints out of request URLs, telemetry, agent logs and chat transcripts.

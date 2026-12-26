@@ -225,6 +225,10 @@ func (w *Worker) cycle(ctx context.Context) error {
 		if _, err := w.pool.Exec(ctx, "DELETE FROM overline.email_limits WHERE started<$1", now.Add(-48*time.Hour).UnixMilli()); err != nil {
 			return err
 		}
+		if _, err := w.pool.Exec(ctx, `UPDATE overline.servers SET report_ip=NULL, report_ip_at=NULL
+ WHERE report_ip_at<$1`, now.Add(-90*time.Second).UnixMilli()); err != nil {
+			return err
+		}
 		w.pruneAt = now.Add(time.Hour)
 	}
 	if !now.Before(w.seenAt) {

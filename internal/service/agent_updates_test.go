@@ -49,21 +49,59 @@ func checkAgentUpdates(t *testing.T, router http.Handler, request assistantReque
 	if read()["reportedAt"] != float64(0) {
 		t.Fatal("helper fabricated a report")
 	}
+	hint := host + "/uptime-hint"
+	request("GET", hint, second, "", "", origin, 404, other)
+	request("GET", hint, first, "", "", origin, 403, other)
+	request("GET", "/v1/servers/"+machine.ID+"/uptime-hint", "", legacy, "", "", 404)
+	readIP := func() string {
+		var data struct{ SuggestedIP string }
+		if json.Unmarshal([]byte(request("GET", hint, first, "", "", origin, 200, owner)), &data) != nil {
+			t.Fatal("invalid hint")
+		}
+		return data.SuggestedIP
+	}
+	if readIP() != "" {
+		t.Fatal("hint before first report")
+	}
 	report := func(header string, status int) {
 		t.Helper()
 		req := httptest.NewRequest("POST", reporter, strings.NewReader(sample))
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Downbad-Agent", header)
+		if status == 204 {
+			req.Header.Set("X-Vercel-Forwarded-For", "8.8.8.8")
+		} else {
+			req.Header.Set("X-Vercel-Forwarded-For", "1.1.1.1")
+		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
 		if w.Code != status {
 			t.Fatalf("agent report returned %d want %d", w.Code, status)
 		}
 	}
+	t.Setenv("VERCEL", "1")
 	report(`{"version":"v1.4.0","kind":"linux","secret":"fixture"}`, 400)
+	if readIP() != "" {
+		t.Fatal("invalid report stored IP")
+	}
 	report(`{"version":"v1.4.0","kind":"linux"}`, 204)
 	report(`{"version":"v1.4.1","kind":"linux"}`, 429)
+	if readIP() != "8.8.8.8" {
+		t.Fatal("missing hint or rejected report overwrote hint")
+	}
+	stale := `{"serverId":"` + machine.ID + `","expectedName":"Lifecycle","monitorTarget":"1.1.1.1:443","createOnly":true,"useReportIP":true}`
+	request("POST", "/app/api/links", first, "", stale, origin, 409, owner)
+	fresh := strings.Replace(stale, "1.1.1.1:443", "8.8.8.8:443", 1)
+	var added struct {
+		MonitorID string
+		Created   bool
+	}
+	rawResult := request("POST", "/app/api/links", first, "", fresh, origin, 200, owner)
+	if json.Unmarshal([]byte(rawResult), &added) != nil || !added.Created || added.MonitorID == "" {
+		t.Fatal("fresh suggestion not linked")
+	}
+	request("DELETE", "/app/api/monitors/"+added.MonitorID, first, "", "", origin, 204, owner)
 	latest := read()
 	if latest["version"] != "v1.4.0" || latest["reportedAt"] == float64(0) {
 		t.Fatal("incorrect latest accepted report")
@@ -99,11 +137,22 @@ func checkAgentUpdates(t *testing.T, router http.Handler, request assistantReque
 		}
 	}
 	public := request("GET", "/v1/servers", "", legacy, "", "", 200)
+	if strings.Contains(public+inventory, "8.8.8.8") {
+		t.Fatal("address exposed outside hint route")
+	}
+	exec("UPDATE overline.servers SET report_ip_at=report_ip_at-91000 WHERE workspace=$1 AND id=$2", owner, machine.ID)
+	if readIP() != "" {
+		t.Fatal("stale hint")
+	}
+	request("POST", "/app/api/links", first, "", fresh, origin, 409, owner)
 	if strings.Contains(public, `"updatePolicy"`) || strings.Contains(public, `"agent"`) {
 		t.Fatal("workspace bearer received updater metadata")
 	}
 	exec("UPDATE overline.servers SET history='[]' WHERE workspace=$1 AND id=$2", owner, machine.ID)
 	request("POST", reporter, "", token, sample, "", 204)
+	if readIP() != "" {
+		t.Fatal("reused old IP")
+	}
 	if read()["version"] != "" {
 		t.Fatal("legacy report reused previous version")
 	}
