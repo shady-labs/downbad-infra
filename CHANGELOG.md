@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Suggest the public address observed on a recent agent report for external uptime setup. Migration 022 keeps the latest observation separate from history. Recheck the suggestion on creation, ignore unsigned gateway hints and keep agent reporting compatible.
+
 - Preserve admin resource identity, expose actual heartbeat receipt time and let owners name passkeys. Add a create-only dashboard link guard and a transactional history of link changes in migration 021.
 
 - Add an opt-in synthetic radar encoder, loopback HTTP and refresh baseline with allocation counts. Record the rejected serialized-cache experiment; retain the existing runtime cache and response behavior.

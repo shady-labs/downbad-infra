@@ -3,9 +3,11 @@ package features
 import (
 	"context"
 	"errors"
+	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/shady-labs/cockblock-api/internal/network"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 )
 
@@ -59,13 +61,26 @@ func (q *request) applyCoverage(server, name, target string, expected *string, c
 	if err != nil {
 		return nil, err
 	}
-	var current string
+	var current, hint string
 	var reported bool
-	if err = q.row("SELECT name,jsonb_array_length(history)>0 FROM overline.servers WHERE workspace=$1 AND id=$2 FOR SHARE", server).Scan(&current, &reported); err != nil {
+	if err = q.row("SELECT name,jsonb_array_length(history)>0,"+postgres.CurrentReportIP+" FROM overline.servers WHERE workspace=$1 AND id=$2 FOR SHARE", server).Scan(&current, &reported, &hint); err != nil {
 		return nil, err
 	}
 	if current != name || !reported {
 		return nil, &Error{409, "Verify the server name and wait for its first report."}
+	}
+	if q.values["useReportIP"] == true && createOnly {
+		raw := v.target
+		if v.kind == "tcp" {
+			raw = "tcp://" + raw
+		}
+		u, e := url.Parse(raw)
+		if e != nil || network.PublicIP(u.Hostname()) == "" {
+			return nil, bad("Review the public address.")
+		}
+		if hint != u.Hostname() {
+			return nil, &Error{409, "The detected IP changed or expired. Reopen setup or enter your service address."}
+		}
 	}
 	id, err := q.coverageMatch(v)
 	if err != nil {
@@ -98,7 +113,8 @@ func (q *request) addCoverage() (result, error) {
 	server, _ := q.values["serverId"].(string)
 	name, _ := q.values["expectedName"].(string)
 	createOnly, _ := q.values["createOnly"].(bool)
-	if !(len(q.values) == 3 || (len(q.values) == 4 && createOnly)) || !linkID.MatchString(server) || name == "" || target == "" {
+	validFields := len(q.values) == 3 || createOnly && (len(q.values) == 4 || len(q.values) == 5 && q.values["useReportIP"] == true)
+	if !validFields || !linkID.MatchString(server) || name == "" || target == "" {
 		return result{}, bad("Confirm the server and endpoint.")
 	}
 	data, err := q.applyCoverage(server, name, target, nil, createOnly)

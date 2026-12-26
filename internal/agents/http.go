@@ -144,7 +144,9 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string, dashb
 				if err != nil {
 					return err
 				}
-				_, err = tx.Exec(ctx, "UPDATE overline.servers SET history=$2::jsonb, agent_build=$3::jsonb WHERE token_hash=$1", hash(key[1]), string(raw), string(buildJSON))
+				_, err = tx.Exec(ctx, `UPDATE overline.servers SET history=$2::jsonb, agent_build=$3::jsonb,
+ report_ip=NULLIF($4::text,'')::inet,report_ip_at=CASE WHEN $4::text<>'' THEN $5::bigint END
+ WHERE token_hash=$1`, hash(key[1]), string(raw), string(buildJSON), reportIP(r), now)
 				if err == nil && len(history) == 0 {
 					return features.CompleteCoverage(ctx, tx, workspace, server)
 				}
@@ -157,6 +159,13 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string, dashb
 			return nil
 		}
 		return missing
+	}
+	if dashboard && r.Method == http.MethodGet && strings.HasSuffix(path, "/uptime-hint") {
+		match := serverID.FindStringSubmatch(strings.TrimSuffix(path, "/uptime-hint"))
+		if match == nil || len(r.Header.Values("Authorization")) != 0 {
+			return missing
+		}
+		return s.uptimeHint(w, r, slug, match[1])
 	}
 	if dashboard && r.Method == "POST" && strings.HasSuffix(path, "/updates") {
 		match := serverID.FindStringSubmatch(strings.TrimSuffix(path, "/updates"))

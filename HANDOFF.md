@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Uptime suggestions · 27 Dec 2026
+
+[Web companion](https://github.com/shady-labs/downbad-interface/tree/feat/uptime-suggestions) uses a session-only server hint and an optional create-only guard. Migration 022 adds nullable report address and timestamp columns. The relay signing secret is configured on the two Production projects only. No new agent binary, MCP scope, external lookup or scheduler. Never copy actual report addresses into release notes.
+
+Go verification, vet, preview build, the race suite with disposable TLS PostgreSQL, previous master against the migrated schema, worker checks and signed gateway contract tests passed locally. The release owner verifies current GitHub checks, the API production migration and worker freshness first, then the web rollout. Check both PRs for deployed revisions. If necessary restore web first and roll back only the API executable. Leave 022 applied. Retain the [link safety contract](docs/reliability.md#uptime-address-suggestions) and review detection behavior on shared networks.
+
 ## Workspace UX audit · 27 Dec 2026
 
 API candidate for [interface #97](https://github.com/shady-labs/downbad-interface/issues/97) and the four UX packages. Deploy this PR first. Migration 021 adds passkey display metadata and an insert-only link event table. The public monitor contract adds heartbeat receipt time only to scheduled jobs. Reusing an endpoint through combined enrollment still works. A dashboard create-only race now returns 409 for review. The admin overview carries exact IDs and due timestamps.

@@ -2,6 +2,12 @@
 
 [Current priorities and pending decisions](HANDOFF.md#current-priorities-and-pending-decisions) · [Live delivery board](https://github.com/orgs/shady-labs/projects/1/views/2) · [Roadmap](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md)
 
+## Uptime suggestions for reporting servers
+
+The dashboard can request an editable host with `GET /app/api/servers/{id}/uptime-hint`. A recent accepted report supplies `suggestedIP`, otherwise an empty string. Only the signed-in workspace and its authorized admin visit can use the route. Normal inventory, public status, bearer clients and MCP do not include this field. No agent upgrade is needed.
+
+Migration 022 stores only the latest outgoing public IP and timestamp on the server. New reports replace or clear it. The suggestion expires after 90 seconds, and scheduled cleanup removes stale values. Creating a monitor saves its target separately. Detection never creates checks or changes saved targets. See [relay setup and validation](docs/reliability.md#uptime-address-suggestions).
+
 ## Workspace context and setup
 
 The dashboard uses workspace-scoped IDs for server and monitor navigation. The admin overview returns those IDs and monitor due times. Always authorize the visit and load the resource in that workspace again. Job history uses `lastHeartbeatAt` (Unix milliseconds, null before the first report), independent of probe execution time.
