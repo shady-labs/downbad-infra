@@ -80,6 +80,7 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 	var input object
 	manage := r.Method == "POST" && path == "/admin/manage"
 	read := r.Method == "GET" || r.Method == "HEAD"
+	report := reportPattern.FindStringSubmatch(path)
 	match := visitPattern.FindStringSubmatch(path)
 	api := match != nil && strings.HasPrefix(match[2], "/api")
 	if manage {
@@ -88,12 +89,13 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 			return err
 		}
 		_ = json.Unmarshal(data, &input)
-	} else if !api && (!read || (path != "/admin" && path != "/admin/overview" && match == nil)) {
+	} else if !api && (!read || (path != "/admin" && report == nil && path != "/admin/overview" && match == nil)) {
 		return missing
 	}
 	if token == "" {
 		return signedOut
 	}
+	var image []byte
 	var body object
 	var status = 200
 	var tenant visit
@@ -108,6 +110,8 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 			status = 204
 		case path == "/admin/overview":
 			body, err = h.overview(ctx, tx, actor, now)
+		case report != nil:
+			body, image, err = actor.report(ctx, tx, report[1], report[2])
 		case manage:
 			body, err = actor.manage(ctx, tx, input)
 		case match != nil:
@@ -147,6 +151,9 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 			}
 		}
 		return err
+	}
+	if image != nil {
+		return writeReportImage(w, r, image)
 	}
 	if api {
 		if r.URL.EscapedPath() != r.URL.Path {

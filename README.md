@@ -2,6 +2,12 @@
 
 [Current priorities and pending decisions](HANDOFF.md#current-priorities-and-pending-decisions) · [Live delivery board](https://github.com/orgs/shady-labs/projects/1/views/2) · [Roadmap](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md)
 
+## Admin reports
+
+Platform administrators open **Reports** in the web dashboard at `/admin#reports`. Each GET checks the current platform session. The index at `/admin/reports` returns published metadata. Opening `/admin/reports/{slug}` records a read in the admin audit and returns the structured document. Each PNG or JPEG loads separately at `/admin/reports/{slug}/images/{asset}`. Use lowercase letters, digits and hyphens for identifiers, up to 64 characters.
+
+Migration 023 gives the runtime read access. A database maintainer imports reviewed material privately under a fresh slug with published set to false. Store the title, summary, category, report date and a JSON document with an introduction and a nonempty sections array. Each section has a title and entries with title and text. Optional entry fields are area, priority, recommendation, retest, links (label and HTTPS href) and images (asset, label and optional detail). Use unique section and entry titles within their parent. Store each image as a separate row for that report. Keep the document under 1 MB and each capture at or below 3 MB. Check references, byte counts, content and permissions before marking the complete record published. Set published to false to withdraw a report and its images. Keep all imports and private evidence outside Git.
+
 ## Uptime suggestions for reporting servers
 
 The dashboard can request an editable host with `GET /app/api/servers/{id}/uptime-hint`. A recent accepted report supplies `suggestedIP`, otherwise an empty string. Only the signed-in workspace and its authorized admin visit can use the route. Normal inventory, public status, bearer clients and MCP do not include this field. No agent upgrade is needed.

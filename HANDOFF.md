@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Admin reports · 27 Dec 2026
+
+Release candidate for [web Reports](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md#admin-reports). Deploy API first. Migration 023 adds a read-only runtime archive in the private schema. The admin transaction gates metadata, documents and individual images. The archive follows fresh platform sessions and stays outside workspace visits and bearer routes.
+
+Local vet, race, disposable TLS PostgreSQL including worker, and preview validation passed. Release owner should verify the migration ledger and runtime permissions, import reviewed reports privately, verify published counts and direct access denial, then deploy web. Record rollout evidence on the paired PRs. Roll back the executable independently of the additive tables.
+
 ## Uptime suggestions · 27 Dec 2026
 
 [Web companion](https://github.com/shady-labs/downbad-interface/tree/feat/uptime-suggestions) uses a session-only server hint and an optional create-only guard. Migration 022 adds nullable report address and timestamp columns. The relay signing secret is configured on the two Production projects only. No new agent binary, MCP scope, external lookup or scheduler. Never copy actual report addresses into release notes.
