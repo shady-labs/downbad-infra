@@ -170,6 +170,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = fail(403, "Reload the workspace before managing email alerts.")
 				break
 			}
+			if path == "/app/api/assets" && (len(r.Header.Values("X-Downbad-Workspace")) != 1 || len(r.Header.Values("Authorization")) != 0) {
+				err = fail(403, "Use the current workspace session for inventory.")
+				break
+			}
 			if path == "/app/api/links" && r.Method == http.MethodPost && len(r.Header.Values("X-Downbad-Workspace")) != 1 {
 				err = fail(403, "Reload the workspace before updating links.")
 				break

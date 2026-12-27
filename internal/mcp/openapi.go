@@ -36,6 +36,8 @@ var operations = []struct{ method, path, scope, summary, query, body string }{
 	{"patch", "/v1/webhooks/{id}", "alerts", "Set webhook state", "", "*?enabled"},
 	{"post", "/v1/webhooks/{id}/test", "alerts", "Queue test notification", "", ""},
 	{"get", "/v1/deliveries", "alerts", "Read delivery results", "", ""},
+	{"get", "/v1/assets", "assets", "List authorized inventory and fresh check coverage. Ratio is null without applicable enabled checks.", "", ""},
+	{"post", "/v1/assets", "assets", "Record a full snapshot keyed by environment, source and sourceId. Returns the stable asset ID.", "", "*kind *name *owner *environment *source *sourceId +lastObservedAt *checks"},
 	{"get", "/v1/deployments", "deployments", "Read deployments", "", ""},
 	{"post", "/v1/deployments", "deployments", "Record deploy at current server time", "", "*environment *commit"},
 }
@@ -50,6 +52,22 @@ func field(s string) (string, object) {
 	name := strings.TrimLeft(s, "*+?")
 	schema := object{"type": t}
 	switch name {
+	case "kind":
+		schema["enum"] = []string{"domain", "service", "host", "identity"}
+	case "lastObservedAt":
+		schema["type"] = []string{"integer", "null"}
+	case "checks":
+		schema = object{"type": "array", "maxItems": 32, "items": object{
+			"type": "object", "additionalProperties": false,
+			"required": []string{"name", "enabled", "supported", "freshForSeconds"},
+			"properties": object{
+				"name":            object{"type": "string"},
+				"enabled":         object{"type": "boolean"},
+				"supported":       object{"type": "boolean"},
+				"freshForSeconds": object{"type": "integer", "minimum": 1, "maximum": 2592000},
+				"lastResultAt":    object{"type": []string{"integer", "null"}},
+			},
+		}}
 	case "port":
 		schema["minimum"], schema["maximum"] = 1024, 65535
 	case "challenge":
@@ -107,6 +125,9 @@ func specification() object {
 		if o.body != "" {
 			props := object{}
 			schema := object{"type": "object", "properties": props}
+			if o.scope == "assets" {
+				schema["additionalProperties"] = false
+			}
 			required := []string{}
 			for _, f := range strings.Fields(o.body) {
 				k, v := field(f)
