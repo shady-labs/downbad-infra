@@ -15,9 +15,31 @@ func TestEmailLayouts(t *testing.T) {
 	for _, event := range []string{"verify", "test", "down", "recovery", "infrastructure", "infrastructure_recovery"} {
 		t.Run(event, func(t *testing.T) {
 			d := delivery{recipient: "example", event: event, created: now.UnixMilli(), id: "example-only", data: Payload{
-				Name: "checkout-api", Since: now.Add(-7*time.Minute - 42*time.Second).UnixMilli(),
+				Resource: "checkout", Name: "checkout-api", Since: now.Add(-7*time.Minute - 42*time.Second).UnixMilli(),
 				Problems: []string{"CPU at or above 90%", "Private check failed"},
 			}}
+			var details []string
+			var link string
+			switch event {
+			case "down":
+				d.data.HTTPStatus = 503
+				details = []string{"The latest failing check returned HTTP 503.", "Detected at 26 Dec 2026 23:45:00 UTC"}
+				link = "/app#monitors?monitor=checkout"
+			case "infrastructure":
+				d.data.LastReport = now.Add(-97 * time.Second).UnixMilli()
+				details = []string{"No agent heartbeat received for 97 seconds.", "Detected at 26 Dec 2026 23:45:00 UTC", "Last agent report at 26 Dec 2026 23:43:23 UTC"}
+				link = "/app#infrastructure?server=checkout"
+			case "recovery", "infrastructure_recovery":
+				details = []string{"Detected at 26 Dec 2026 23:37:18 UTC", "Recovered at 26 Dec 2026 23:45:00 UTC", "Observed duration 7m42s"}
+				if event == "recovery" {
+					details = append(details, "Monitoring checks are passing again.")
+					link = "/app#monitors?monitor=checkout"
+				} else {
+					d.data.ReportsResumed = true
+					details = append(details, "Agent reports resumed.")
+					link = "/app#infrastructure?server=checkout"
+				}
+			}
 			c, err := s.render("pilot", d)
 			if err != nil {
 				t.Fatal(err)
@@ -27,7 +49,11 @@ func TestEmailLayouts(t *testing.T) {
 				t.Fatal(err)
 			}
 			html, plain := buf.String(), c.plainText()
-			for _, field := range []string{c.Title, c.Body, c.Time, c.CTA, c.Link, c.Workspace} {
+			if link != "" && c.Link != s.origin+link {
+				t.Fatal("unexpected resource link", c.Link)
+			}
+			fields := append([]string{c.Title, c.Body, c.Time, c.CTA, c.Link, c.Workspace}, details...)
+			for _, field := range fields {
 				if field == "" || !strings.Contains(html, field) || !strings.Contains(plain, field) {
 					t.Fatal("missing message content")
 				}
@@ -65,5 +91,14 @@ func TestEmailLayouts(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMonitorEmailTimeout(t *testing.T) {
+	s := fixture(t)
+	d := delivery{event: "down", created: time.Now().UnixMilli(), data: Payload{TimedOut: true}}
+	c, err := s.render("pilot", d)
+	if err != nil || c.Body != "The latest check timed out." || c.Link != s.origin+"/app#monitors" {
+		t.Fatal(c, err)
 	}
 }

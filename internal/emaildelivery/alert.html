@@ -36,6 +36,9 @@
 <tr><td class="main" align="left" style="padding:36px 38px 32px;word-wrap:break-word;overflow-wrap:anywhere">
   <h1 class="title" style="margin:0 0 18px;font:bold 34px/40px ui-monospace,'SFMono-Regular',Consolas,monospace;letter-spacing:-1.65px;color:#191c1e">{{.Title}}<span style="color:#5c3996">.</span></h1>
   <p style="margin:0;font:16px/25px Arial,sans-serif;color:#33362e">{{.Body}}</p>
+  {{if .Details}}<ul style="margin:14px 0 0;padding-left:20px;font:14px/22px Arial,sans-serif;color:#5b5f52">
+    {{range .Details}}<li>{{.}}</li>{{end}}
+  </ul>{{end}}
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 0">
     <tr><td bgcolor="#ffd737" align="center" style="border:1px solid #191c1e;box-shadow:3px 3px 0 #191c1e;mso-padding-alt:15px 21px">
       <a href="{{.Link}}" style="display:inline-block;padding:15px 18px;font:bold 15px/20px ui-monospace,'SFMono-Regular',Consolas,monospace;letter-spacing:-.45px;color:#191c1e;text-decoration:none">{{.CTA}}&nbsp; &#8594;</a>

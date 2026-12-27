@@ -93,17 +93,25 @@ func TestEmailTransitions(t *testing.T) {
 	run(90002, 2)
 	run(90003, 2)
 	f.exec(`UPDATE overline.monitors SET checked=90004,state='down' WHERE workspace=$1`)
+	f.exec(`INSERT INTO overline.checks(workspace,monitor,time,state,detail,http_status)
+ VALUES ($1,'api',90003,'down','Check timed out',NULL),($1,'api',90004,'down','fixture-only raw detail',503)`)
 	run(90004, 4)
 	f.exec(`UPDATE overline.servers SET history='[{"time":91000}]' WHERE workspace=$1`)
 	f.exec(`UPDATE overline.monitors SET checked=91000,state='operational' WHERE workspace=$1`)
 	run(91000, 8)
 	run(92000, 8)
 	f.count("email_state", 0)
-	var recovered, unverified int
-	err := f.pool.QueryRow(f.ctx, `SELECT count(*) FILTER (WHERE event IN ('infrastructure_recovery','recovery') AND (payload->>'since')::bigint>0),
- count(*) FILTER (WHERE recipient='x') FROM overline.email_outbox WHERE workspace=$1`, f.workspace).Scan(&recovered, &unverified)
-	if err != nil || recovered != 4 || unverified != 0 {
-		t.Fatal("incorrect recipients or recovery", err)
+	var recovered, unverified, missingReports, resumedReports, httpFailures, rawDetails int
+	err := f.pool.QueryRow(f.ctx, `SELECT
+ count(*) FILTER (WHERE event IN ('infrastructure_recovery','recovery') AND (payload->>'since')::bigint>0),
+ count(*) FILTER (WHERE recipient='x'),
+ count(*) FILTER (WHERE event='infrastructure' AND payload->>'lastReport'='1'),
+ count(*) FILTER (WHERE event='infrastructure_recovery' AND payload->>'reportsResumed'='true'),
+ count(*) FILTER (WHERE event='down' AND payload->>'httpStatus'='503' AND NOT (payload ? 'timedOut')),
+ count(*) FILTER (WHERE payload::text LIKE '%fixture-only raw detail%')
+ FROM overline.email_outbox WHERE workspace=$1`, f.workspace).Scan(&recovered, &unverified, &missingReports, &resumedReports, &httpFailures, &rawDetails)
+	if err != nil || recovered != 4 || unverified != 0 || missingReports != 2 || resumedReports != 2 || httpFailures != 2 || rawDetails != 0 {
+		t.Fatal("incorrect alert recipients or details", recovered, unverified, missingReports, resumedReports, httpFailures, rawDetails, err)
 	}
 	f.count("outbox", 0)
 }
