@@ -4,7 +4,13 @@
 
 Follow-up to [#116](https://github.com/shady-labs/downbad-interface/issues/116). Release this API before the web client. The public site now defaults to its own RP. The original RP remains available through explicit sign-in and backup proof. A successful original sign-in on pninefive.xyz offers optional native enrollment bound to that new session. No batch conversion or database migration. Keep the original site and related-origin policy online.
 
-Disposable TLS PostgreSQL and Chrome virtual passkeys covered new signup, legacy verification, skipping, cancellation, same-workspace upgrade and direct return. After CI, verify both challenge origins, preflight and worker. For rollback restore web first and retain the dual-RP API. Reverting to the pilot-only API would strand native-only users. See [reliability](docs/reliability.md).
+Disposable TLS PostgreSQL and Chrome virtual passkeys covered new signup, legacy verification, skipping, cancellation, same-workspace upgrade and direct return. After CI, verify both challenge origins, preflight and worker. For rollback restore web first and retain the dual-RP API. Reverting to the pilot-only API would strand native-only users. See [reliability](docs/reliability.md). Reconciled the parallel inventory changes in #153. This login path uses the existing challenge and passkey tables.
+
+## Asset inventory and coverage · 27 Dec 2026
+
+[Infra #33](https://github.com/shady-labs/downbad-infra/issues/33) under [#80](https://github.com/shady-labs/downbad-infra/issues/80) is in development. Migration 026 adds private workspace inventory. The [contract](docs/security-inventory.md) covers the session route, opt-in developer scopes, source-built CLI, identity conflicts and check expiry. Registration starts without a monitor. Missing evidence never establishes health. No source collection, observation ingestion, MCP tool or default grant changed.
+
+Local verification passed with Go 1.27.5. Module verification, vet, disposable TLS PostgreSQL race tests with the real CLI and two workspaces, separate worker tests, previous API rehearsal at 12b415e, preview validation, six CLI cross-builds and the shell installer passed. See the PR for hosted checks including Windows. No deployment or CLI publication. Review the 250-asset and 32-check bounds and manual snapshot semantics before merge. Release owner verifies migration 026, runtime grants, API health and worker heartbeat after an authorized rollout. Deploy API before [web #26](https://github.com/shady-labs/downbad-interface/issues/26) and client releases. Provenance stays with [#34](https://github.com/shady-labs/downbad-infra/issues/34).
 
 ## Returning-user sign-in · 27 Dec 2026
 

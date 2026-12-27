@@ -1,6 +1,8 @@
 # pninefive API
 
-**Passkeys** · New signups, sign-ins and backups on [pninefive.xyz](https://pninefive.xyz/app?login) default to pninefive.xyz. Returning users can select **Use my old passkey**, then **Save passkey** to add a native credential to the same account. The old credential stays valid. [How sign-in transitions work](docs/reliability.md#native-passkeys).
+**Passkeys** · New signups, sign-ins and backups on [pninefive.xyz](https://pninefive.xyz/app?login) default to pninefive.xyz. Returning users can select **Use my old passkey**, then **Save passkey** to add a native credential to the same account. The old credential stays valid. Enrollment uses the existing passkey and challenge tables. [How sign-in transitions work](docs/reliability.md#native-passkeys).
+
+**Security inventory** · [Register one authorized asset](docs/security-inventory.md) without creating an uptime monitor. The API and source-built CLI calculate fresh coverage across applicable enabled checks and show pending, stale, disabled and unsupported checks separately. No collector is enabled.
 
 The [agent installer](https://pninefive.xyz/install.sh) serves signed v1.5.2. Existing hosts keep their identity and update policy.
 
@@ -8,7 +10,7 @@ The [shell and Windows installers](https://pninefive.xyz/docs#cli) select the [a
 
 CLI v1.1.4 uses [pninefive.xyz](https://pninefive.xyz) for new sign-ins. The command remains `downbad`. Existing saved CLI and MCP sessions stay bound to their original host.
 
-The CLI command remains `downbad`. The MCP server keeps its `down-bad` identifier. The passkey relying party, token formats, signed installer files and authorization rules stay unchanged. See [Epic #116](https://github.com/shady-labs/downbad-interface/issues/116) for rollout details.
+The CLI command remains `downbad`. The MCP server keeps its `down-bad` identifier. Token formats, signed installer files and authorization rules stay unchanged. See [Epic #116](https://github.com/shady-labs/downbad-interface/issues/116) for rollout details.
 
 Use [pninefive.xyz](https://pninefive.xyz) for new API, MCP and email links. Accept that exact related origin for the existing hosted passkey RP. Existing CLI logins stay bound to their original destination. The [pilot status page](https://pninefive.xyz/status/pilot) and badges display pninefive for the original pilot labels while preserving stored monitor names and incident history.
 

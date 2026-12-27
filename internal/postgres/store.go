@@ -114,6 +114,10 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    NOT has_table_privilege('overline.admin_report_images','INSERT,UPDATE,DELETE') AND
    has_table_privilege('overline.link_events','INSERT') AND
    NOT has_table_privilege('overline.link_events','SELECT,UPDATE,DELETE') AND
+   has_table_privilege('overline.security_assets','SELECT') AND
+   has_table_privilege('overline.security_assets','INSERT') AND
+   has_table_privilege('overline.security_assets','UPDATE') AND
+   NOT has_table_privilege('overline.security_assets','DELETE') AND
    has_table_privilege('overline.monitor_servers','SELECT') AND
    has_table_privilege('overline.monitor_servers','INSERT') AND
    has_table_privilege('overline.monitor_servers','DELETE') AND

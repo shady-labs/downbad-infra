@@ -29,6 +29,10 @@ func developerPermission(method, path string) string {
 	}
 	resource, _, _ := strings.Cut(strings.TrimPrefix(path, "/v1/"), "/")
 	switch resource {
+	case "assets":
+		if path != "/v1/assets" || (method != "GET" && method != "POST") {
+			return ""
+		}
 	case "monitors", "incidents", "deployments":
 	case "status-page":
 		resource = "status"

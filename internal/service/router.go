@@ -143,6 +143,10 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 				failure(w, 500, "Unexpected service error.")
 				return
 			}
+			if path == "/v1/assets" {
+				failure(w, 403, "Use a scoped inventory key.")
+				return
+			}
 			if path == "/v1/workspace" && r.Method == "GET" {
 				apihttp.JSON(w, 200, access)
 				return
