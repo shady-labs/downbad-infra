@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Skip repeat passkey setup · 27 Dec 2026
+
+[Returning sign-in #126](https://github.com/shady-labs/downbad-interface/issues/126). Both old-key login paths now skip automatic creation when this account has a saved native key. This works before the first native sign-in. Keep migration reporting tied to actual native use. Manual backup registration keeps duplicate protection.
+
+Go vet, race tests, disposable TLS PostgreSQL including the separate worker cycle, preview build and CLI tests passed. The first build overlapped a temporary browser fixture. Rebuilding from tracked files passed. At push, hosted checks and rollout are pending. Release owner should verify API first, then web, and confirm both sign-in domains and worker health. Keep both keys usable. No migration or key rotation is required.
+
 ## Delhi pilot · 27 Dec 2026
 
 [Contract and queue](docs/community-pilot.md) cover infra #162 and #163 under [web #132](https://github.com/shady-labs/downbad-interface/issues/132). Migration 029 starts closed. The production-only signing seed is provisioned. No invitations authorized. The coordinator owns baseline, retention, consent and cutoff before #164. See the PR for deployment evidence.

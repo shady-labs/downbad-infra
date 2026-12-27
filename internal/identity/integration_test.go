@@ -366,6 +366,30 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		if legacy && checkMigration("pending", true, true) != oldLogin {
 			t.Fatal("backup proof counted as a login")
 		}
+		if legacy {
+			// A new key saved in one browser has never been used to sign in.
+			// A different browser can still sign in with the original key.
+			nativeKey, nativeID, nativeRP := key, id, rp
+			key, id, rp = initialKey, initialID, initialRP
+			again := request("", loginPath, object{}, 200)
+			response := request("", "/app/auth/login/verify", assertion(parse(again), 3), 200, again.Result().Cookies()[0])
+			if body := parse(response); body["ok"] != true || body["upgrade"] != nil {
+				t.Fatal("saved but unused native passkey prompted for migration again")
+			}
+			checkMigration("pending", true, true)
+			// The same user can still explicitly add a backup using the old key.
+			current := response.Result().Cookies()[0].Value
+			proof := request(current, backup+"window-options", object{}, 200)
+			origin = brand.Pilot
+			signed := assertion(parse(proof), 4)
+			origin = brand.Public
+			explicit := parse(request(current, backup+"register", signed, 200, proof.Result().Cookies()[0]))
+			descriptors, _ := explicit["excludeCredentials"].([]any)
+			if explicit["rp"].(object)["id"] != "pninefive.xyz" || len(descriptors) != 1 || descriptors[0].(object)["id"] != encode(nativeID) {
+				t.Fatal("explicit backup lost native duplicate protection")
+			}
+			key, id, rp = nativeKey, nativeID, nativeRP
+		}
 		if len(parse(request(token, backup+"list", object{}, 200))["passkeys"].([]any)) != 2 {
 			t.Fatal("missing backup")
 		}
@@ -408,25 +432,18 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 				attempt := request("", tc.options, object{}, 200)
 				cookie := attempt.Result().Cookies()[0]
 				origin = tc.prompt
-				proof := assertion(parse(attempt), 3)
+				proof := assertion(parse(attempt), 5)
 				origin = tc.finish
 				result := request("", verify, proof, tc.status, cookie)
 				if tc.status == 200 {
-					offer := parse(result)["upgrade"].(object)
-					excluded, _ := offer["excludeCredentials"].([]any)
-					if len(excluded) != 1 || excluded[0].(object)["id"] != nativeID {
-						t.Fatal("mixed account should exclude only its native key")
-					}
-					if offer["rp"].(object)["id"] != "pninefive.xyz" || offer["user"].(object)["id"] != user {
-						t.Fatal("upgrade changed the RP or user")
+					if response := parse(result); response["ok"] != true || response["upgrade"] != nil {
+						t.Fatal("old-key window offered another migration after direct sign-in")
 					}
 					cookies := result.Result().Cookies()
+					if len(cookies) != 2 || cookies[1].Value != "" || cookies[1].MaxAge >= 0 {
+						t.Fatal("old-key window left a creation challenge")
+					}
 					current := cookies[0].Value
-					// Wrong session cannot use the challenge. Failure consumes it
-					// without signing the user out or deleting their old passkey.
-					request(userToken, backup+"verify", object{}, 400, cookies[1])
-					request(current, backup+"verify", object{}, 400, cookies[1])
-					request(current, backup+"verify", object{}, 400, cookies[1])
 					session := parse(request(current, "/app/auth/session", nil, 200))
 					if session["workspace"].(object)["slug"] != slug {
 						t.Fatal("passkey window lost existing workspace")
@@ -440,17 +457,29 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 			origin = brand.Public
 			again := request("", win, object{}, 200)
 			origin = brand.Pilot
-			oldProof := assertion(parse(again), 4)
+			oldProof := assertion(parse(again), 6)
 			origin = brand.Public
-			retry := parse(request("", verify, oldProof, 200, again.Result().Cookies()[0]))
-			unknown, _ := retry["upgrade"].(object)["excludeCredentials"].([]any)
+			retry := request("", verify, oldProof, 200, again.Result().Cookies()[0])
+			offer := parse(retry)["upgrade"].(object)
+			if offer["rp"].(object)["id"] != "pninefive.xyz" || offer["user"].(object)["id"] != user {
+				t.Fatal("upgrade changed the RP or user")
+			}
+			unknown, _ := offer["excludeCredentials"].([]any)
 			if len(unknown) != 1 || unknown[0].(object)["id"] != nativeID {
 				t.Fatal("unclassified passkey missing from exclusions")
 			}
+			// Wrong session cannot use the challenge. Failure consumes it
+			// without signing the user out or deleting their old passkey.
+			cookies := retry.Result().Cookies()
+			current := cookies[0].Value
+			request(userToken, backup+"verify", object{}, 400, cookies[1])
+			request(current, backup+"verify", object{}, 400, cookies[1])
+			request(current, backup+"verify", object{}, 400, cookies[1])
+			request(current, "/app/auth/session", nil, 200)
 			exec("UPDATE overline.app_passkeys SET rp_scope='native' WHERE id=$1", nativeID)
 			origin = brand.Pilot
 			original := request("", "/app/auth/login/options", object{}, 200)
-			request("", verify, assertion(parse(original), 5), 200, original.Result().Cookies()[0])
+			request("", verify, assertion(parse(original), 7), 200, original.Result().Cookies()[0])
 			if checkMigration("migrated", true, true) == oldLogin {
 				t.Fatal("missing latest original-site sign-in")
 			}

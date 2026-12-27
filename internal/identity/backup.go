@@ -131,6 +131,13 @@ func (h *handler) passkeyFlow(w http.ResponseWriter, r *http.Request, token, ste
 			if err := rows.Scan(&id, &scope); err != nil {
 				return err
 			}
+			// Saving a native key ends automatic offers, even before its first
+			// sign-in. Explicit backup requests still run the duplicate check.
+			if upgrade && target == "native" && scope == "native" {
+				h.setCookie(w, h.challengeName, "", 0)
+				apihttp.DashboardJSON(w, http.StatusOK, object{"ok": true})
+				return nil
+			}
 			// Keep unknown and self-hosted credentials in the duplicate check.
 			if (target == "native" && scope == "legacy") || (target == "legacy" && scope == "native") {
 				continue

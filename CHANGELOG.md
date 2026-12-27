@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Skip the setup prompt on old-key sign-in once the account has a pninefive.xyz passkey. You can still add a backup manually.
+
 - Add a closed, invite-only Delhi pilot with isolated signed measurements, participant controls and an operator stop switch.
 
 - Keep verified old-domain credentials out of the new domain’s passkey duplicate check. Existing keys still work and count toward the account limit.
