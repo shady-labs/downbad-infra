@@ -1,5 +1,13 @@
 # down bad API handoff
 
+## HTTP check phase timings · 27 Dec 2026
+
+Part 1 of [#125](https://github.com/shady-labs/downbad-infra/issues/125). Region, status, duration and threshold already shipped in #129; this adds the remaining phase breakdown. `internal/network/timing.go` times DNS and connect inside the public-address dialer (Go's trace hooks do not fire for a custom resolver and dialer) and TLS and first byte through `httptrace`. Timing starts inside the probe, so scheduler delay and worker startup are excluded, and the body is never awaited. `Classify` keeps the existing rule: a 2xx at or above a positive slow limit is degraded. The remote probe receipt check now uses the same function. Phases travel as an optional field in the signed probe reply. Older probes simply omit it, and phases that do not fit inside the total are dropped without losing the observation. The worker stores them for HTTP checks only. TCP results carry DNS and connect in memory but are not persisted yet.
+
+**Migration 025** adds nullable, non-negative `dns_ms`, `connect_ms`, `tls_ms` and `first_byte_ms` to `overline.checks`. It never backfills, and the existing table grants cover the new columns. Deploy API first; the web interface can then show `phases` on monitor detail and in Copy for AI. Rolling back the executable leaves the columns unused. Do not roll back the schema.
+
+Verification: `go vet`, the full race suite against a disposable loopback TLS PostgreSQL 15 database (025 applied through the ledger test), the worker-only cycle and the preview build passed locally. New coverage: the 499/500/501 ms boundaries, a disabled threshold, 302 and 503 responses, delayed headers versus a delayed body, a literal IP skipping DNS, a timeout keeping the phases reached, TCP, a timed TLS handshake, remote phase validation, worker storage and history reads including a historical row. Still open in #125: the multi-location comparison and the regional pilot decision.
+
 ## Status badge · 27 Dec 2026
 
 [#67](https://github.com/shady-labs/downbad-infra/issues/67): `GET /status/{slug}/badge/{componentId}.svg` renders one published monitor or manual component as an accessible SVG with a `<title>` and `aria-label`. `internal/postgres/public.go` applies the status page visibility rule (page enabled, monitor published, same workspace). Missing or stale readings show `unknown`, a paused monitor shows `paused`. `Cache-Control` stays at or below 60 seconds and ends at the stale cutoff. Hidden, removed and cross-workspace IDs get the same uncached 404. Names are XML-escaped and shortened to 40 characters. The SVG carries no IDs or incident detail.

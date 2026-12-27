@@ -105,7 +105,7 @@ func (r reader) Get(_ context.Context, id string) (monitorapi.Monitor, error) {
 }
 
 func (r reader) History(_ context.Context, id string, limit int, before int64) ([]monitorapi.Check, error) {
-	rows, err := r.tx.Query(r.ctx, `SELECT time,state,latency,detail,probe_region,slow_ms,http_status,duration_ms FROM overline.checks
+	rows, err := r.tx.Query(r.ctx, `SELECT time,state,latency,detail,probe_region,slow_ms,http_status,duration_ms,dns_ms,connect_ms,tls_ms,first_byte_ms FROM overline.checks
 		WHERE workspace=$1 AND monitor=$2 AND time<$3 ORDER BY time DESC LIMIT $4`, r.workspace, id, before, limit)
 	if err != nil {
 		return nil, err
@@ -114,8 +114,13 @@ func (r reader) History(_ context.Context, id string, limit int, before int64) (
 	items := make([]monitorapi.Check, 0)
 	for rows.Next() {
 		var item monitorapi.Check
-		if err := rows.Scan(&item.Time, &item.State, &item.Latency, &item.Detail, &item.Region, &item.SlowMS, &item.HTTPStatus, &item.DurationMS); err != nil {
+		var p monitorapi.Phases
+		if err := rows.Scan(&item.Time, &item.State, &item.Latency, &item.Detail, &item.Region, &item.SlowMS, &item.HTTPStatus, &item.DurationMS,
+			&p.DNSMs, &p.ConnectMs, &p.TLSMs, &p.FirstByteMs); err != nil {
 			return nil, err
+		}
+		if p != (monitorapi.Phases{}) {
+			item.Phases = &p
 		}
 		items = append(items, item)
 	}

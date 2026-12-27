@@ -107,6 +107,11 @@ func (p peer) send(ctx context.Context, client *http.Client, j job) network.Resu
 	if r.Region != j.Region || r.Duration == nil || *r.Duration < 0 || *r.Duration > (j.Timeout+1)*1000 {
 		return gap
 	}
+	// Phase timings are optional evidence. Older probes omit them; drop any that
+	// do not fit inside the total rather than losing the observation.
+	if r.Phases != nil && !r.Phases.Valid(*r.Duration) {
+		r.Phases = nil
+	}
 	// Only reconstruct allowlisted target evidence. Never persist remote prose.
 	if r.Code == 0 {
 		if r.State != "down" || r.Latency != nil {
@@ -119,10 +124,7 @@ func (p peer) send(ctx context.Context, client *http.Client, j job) network.Resu
 		}
 		r.Detail = "HTTP " + strconv.Itoa(r.Code)
 		if r.Code >= 200 && r.Code < 300 {
-			state := "operational"
-			if j.Slow > 0 && *r.Duration >= j.Slow {
-				state = "degraded"
-			}
+			state := network.Classify(r.Code, *r.Duration, j.Slow)
 			if r.State != state || r.Latency == nil || *r.Latency != *r.Duration {
 				return gap
 			}

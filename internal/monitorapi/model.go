@@ -49,7 +49,17 @@ type Check struct {
 	HTTPStatus *int    `json:"httpStatus,omitempty"`
 	DurationMS *int    `json:"durationMs,omitempty"`
 	SlowMS     *int    `json:"slowMs,omitempty"`
+	Phases     *Phases `json:"phases,omitempty"`
 	Sample
+}
+
+// Phases mirrors network.Timings: DNS, connect and TLS are phase durations and
+// firstByteMs is cumulative. Missing fields are inapplicable or unrecorded.
+type Phases struct {
+	DNSMs       *int `json:"dnsMs,omitempty"`
+	ConnectMs   *int `json:"connectMs,omitempty"`
+	TLSMs       *int `json:"tlsMs,omitempty"`
+	FirstByteMs *int `json:"firstByteMs,omitempty"`
 }
 
 type WorkspaceReader interface {

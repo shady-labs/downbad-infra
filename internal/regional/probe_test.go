@@ -44,6 +44,23 @@ func TestSignedProbe(t *testing.T) {
 		if r := p.send(t.Context(), s.Client(), j); r.State != "" {
 			t.Fatal("replay")
 		}
+		// Phase timings are optional: keep plausible ones, drop impossible ones
+		// without discarding the observation.
+		for _, tc := range []struct {
+			first int
+			keep  bool
+		}{{120, true}, {900, false}} {
+			first := tc.first
+			ps := httptest.NewTLSServer(handler(region, key, func(_ *http.Request, j job) network.Result {
+				return network.Result{State: "degraded", Code: 200, Duration: new(500), Latency: new(500), Phases: &network.Timings{FirstByteMs: &first}}
+			}))
+			j.ID = rand.Text()
+			r := peer{ps.URL + path, key}.send(t.Context(), ps.Client(), j)
+			ps.Close()
+			if r.State != "degraded" || (r.Phases != nil) != tc.keep {
+				t.Fatalf("phases %d: %+v", tc.first, r)
+			}
+		}
 		s.Close()
 		if r := p.send(t.Context(), s.Client(), j); r.State != "" {
 			t.Fatal("disconnect")
