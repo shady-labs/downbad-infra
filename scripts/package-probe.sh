@@ -5,7 +5,7 @@ case "${1-}" in bom1|sin1) ;; *) exit 2;; esac
 out=$(mktemp -d)
 cp go.mod go.sum "$out/"
 cp cmd/probe/main.go "$out/"
-for dir in network regional outbox; do
+for dir in network regional outbox radar; do
  mkdir -p "$out/internal/$dir"
  for file in internal/"$dir"/*.go; do
   case "$file" in *_test.go) continue;; esac

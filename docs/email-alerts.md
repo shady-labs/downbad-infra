@@ -2,7 +2,7 @@
 
 ## Hosted sender transition
 
-The production From address is moving to **pninefive Alerts <alerts@pninefive.xyz>**. Keep the previous verified sender available for rollback. Use only the records Brevo issues for this domain. Preserve existing mail routing and DMARC policy. Never add a second SPF or DMARC policy. Verification in Brevo, acceptance by its API and arrival in the inbox are three separate checks.
+The production From address is **pninefive Alerts** (`alerts@pninefive.xyz`). Keep the previous verified sender available for rollback. Use only the records Brevo issues for this domain. Preserve existing mail routing and DMARC policy. Never add a second SPF or DMARC policy. Verification in Brevo, acceptance by its API and arrival in the inbox are three separate checks.
 
 The operator must use a consenting test alias. Queue one verification through the normal worker, require the recipient to confirm it, then test an isolated notification, outage and recovery. Inspect the receiving provider’s original message. Record the visible From, SPF result for the envelope sender, DKIM signing domain, DMARC alignment and delivery delay without copying headers, addresses or tokens. Check the reply route independently. Confirm the workspace opt-out and remove only test fixtures. Keep quotas and existing consent intact. If mail fails, restore the previous production sender and redeploy. Avoid replaying accepted messages.
 

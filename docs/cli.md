@@ -2,7 +2,7 @@
 
 The executable is still `downbad`. Keep your existing login and configuration.
 
-If you signed in on the original pilot and use CLI v1.1.4, set `DOWNBAD_URL=https://overline-pilot.vercel.app` in that shell before using the saved login. This keeps the first request on the original site. To switch intentionally, unset the override and sign in again with `downbad login`. Connect assistants separately with `downbad login --mcp`. See [service compatibility](service-routing.md).
+If you signed in on the original pilot and still use CLI v1.1.4, set `DOWNBAD_URL=https://overline-pilot.vercel.app` in that shell before using the saved login. This keeps the first request on the original site. To switch intentionally, unset the override and sign in again with `downbad login`. Connect assistants separately with `downbad login --mcp`. See [service compatibility](service-routing.md).
 
 For prebuilt downloads see [verified installation](#verified-installation-and-recovery). To build from source use Go 1.27.5 or newer in a reviewed checkout. Add the Go binary directory to your PATH.
 
@@ -140,7 +140,7 @@ Invoke-RestMethod -Uri 'https://pninefive.xyz/cli/install.ps1' -MaximumRedirecti
 
 New sign-ins use [pninefive](https://pninefive.xyz). A saved CLI or MCP grant continues to use its original host. Leave `DOWNBAD_URL` unset to reuse that grant. A new host requires a fresh login. Never copy credentials between origins.
 
-Both installers target [v1.1.4](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.4). To upgrade, close any running CLI bridge, rerun the installer and restart the client. Existing configuration and grants remain in place.
+Both installers target [v1.1.5](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.5). To upgrade, close any running CLI bridge, rerun the installer and restart the client. Existing configuration and grants remain in place.
 
 When using the MCP bridge, run `downbad login --mcp` for an authentication error (401). For a 403 check the connected workspace and permissions. Wait before retrying a 429. Retry a temporary service failure or unreadable reply later. These errors do not by themselves require replacing credentials.
 
