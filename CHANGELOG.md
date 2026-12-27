@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Use [pninefive.xyz](https://pninefive.xyz) for new API, MCP and email links. Accept that exact related origin for the existing hosted passkey RP. Existing CLI logins stay bound to their original destination.
+- Use [pninefive.xyz](https://pninefive.xyz) for new API, MCP and email links. Accept that exact related origin for the existing hosted passkey RP. Existing CLI logins stay bound to their original destination. The [pilot status page](https://pninefive.xyz/status/pilot) and badges display pninefive for the original pilot labels while preserving stored monitor names and incident history.
 
 - Use pninefive for alert email, passkey display text, API descriptions, CLI help, assistant labels and public radar names. [Epic #116](https://github.com/shady-labs/downbad-interface/issues/116).
 

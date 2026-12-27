@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,6 +37,31 @@ func (s *Store) ReceiveHeartbeat(ctx context.Context, key string, now int64) (bo
 	return result.RowsAffected() == 1, err
 }
 
+// Preserve customer content, the stored radar allowlist and incident history.
+// Only the original published pilot labels are product copy.
+func pilotLabel(slug, id, label string) string {
+	if slug == "pilot" {
+		for _, entry := range catalog {
+			if id == entry.id && label == entry.label {
+				return strings.Replace(label, "down bad ", "pninefive ", 1)
+			}
+		}
+	}
+	return label
+}
+
+func pilotPage(slug string, page *publicapi.Snapshot) {
+	if slug != "pilot" {
+		return
+	}
+	if page.Title == "down bad pilot" {
+		page.Title = "pninefive pilot"
+	}
+	if page.Description == "Live availability for down bad and its public endpoints." {
+		page.Description = "Live availability for pninefive and its public endpoints."
+	}
+}
+
 func (s *Store) PublicStatus(ctx context.Context, slug string, now int64, compact bool) (page publicapi.Snapshot, err error) {
 	err = s.snapshot(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `SELECT COALESCE(page_title,name),page_description,page_theme
@@ -46,6 +72,7 @@ func (s *Store) PublicStatus(ctx context.Context, slug string, now int64, compac
 		if err != nil {
 			return err
 		}
+		pilotPage(slug, &page)
 		page.UpdatedAt = time.UnixMilli(now).UTC().Format("2006-01-02T15:04:05.000Z")
 		page.Components, err = publicComponents(ctx, tx, slug, now, compact)
 		if err != nil {
@@ -105,6 +132,7 @@ func publicComponents(ctx context.Context, tx pgx.Tx, slug string, now int64, co
 		if err := rows.Scan(&item.ID, &item.Name, &item.State, &item.Uptime, &daily, &item.Source, &item.CheckedAt, &item.IntervalSeconds, &windows); err != nil {
 			return nil, err
 		}
+		item.Name = pilotLabel(slug, item.ID, item.Name)
 		item.Freshness = observation(item.State, item.CheckedAt, item.IntervalSeconds, now)
 		if !compact && item.Source != "manual" {
 			if daily == nil {
@@ -196,6 +224,7 @@ func (s *Store) PublicBadge(ctx context.Context, slug, id string, now int64) (ba
 		if err != nil {
 			return err
 		}
+		badge.Name = pilotLabel(slug, id, badge.Name)
 		badge.Freshness = observation(badge.State, badge.CheckedAt, badge.IntervalSeconds, now)
 		return nil
 	})
