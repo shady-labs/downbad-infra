@@ -6,7 +6,13 @@
 
 Go vet, six CLI builds, installer checks, preview compilation and the full race suite with disposable TLS PostgreSQL, worker isolation and previous API rollback passed. An earlier run failed the existing report IP hint assertion. The full rerun passed unchanged on that path.
 
-Deploy additive migration 031 and verify the Go runtime and worker before promoting the signed probe-v0.3.0 and web changes. The coordinator owns permission, hosting limits, provider retention and real PC testing. No production invitation during release verification. Revoke before rollback and retain the migration. See the PR for release evidence.
+Deploy additive migration 031 and verify the Go runtime and worker before promoting the signed probe-v0.3.0 and web changes. The coordinator owns permission, hosting limits, provider retention and real PC testing. No production invitation during release verification. Revoke before rollback and retain the migration. The integrated branch preserves the separate CLI v1.1.5 promotion and regional packaging from #171. See the PR for release evidence.
+
+## Installer promotion and regional packages · 27 Dec 2026
+
+[API #170](https://github.com/shady-labs/downbad-infra/pull/170) and [web #142](https://github.com/shady-labs/downbad-interface/pull/142) shipped. Radar switched at 21:01:20 UTC after the slow sample gate held. All three series advanced with untouched prior history. The web gateway now uses the verified direct alias. One scheduler remained active. Both isolated packages build with the new dependency. The release owner should recheck signed receipt timestamps after each regional promotion and use [the service runbook](docs/service-routing.md) for independent rollback.
+
+[CLI v1.1.5](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.5) passed publisher, master commit, provenance, eight GitHub asset digests and six binary checksum checks. The PR requires the three hosted signed install, upgrade, reinstall and rollback jobs. Check both installer paths on the four API entry points after promotion. Restore SERVED_VERSION v1.1.4 separately if needed. No change to the agent or browser origins.
 
 ## Technical rebrand · radar and service compatibility · 27 Dec 2026
 

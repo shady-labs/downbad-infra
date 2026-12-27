@@ -37,7 +37,7 @@ SELECT key, value FROM overline.runtime WHERE key IN ('worker', 'worker_complete
 
 ## CLI rehearsal
 
-The old v1.1.4 client could construct its first authenticated URL before resolving the saved pilot session. [Use the explicit origin](cli.md) until a separately authorized binary containing the fix ships. No stored files need conversion.
+The old v1.1.4 client could construct its first authenticated URL before resolving the saved pilot session. Upgrade to [v1.1.5](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.5) or [use the explicit origin](cli.md) on v1.1.4. No stored files need conversion.
 
 Sanitized local checks during the migration, 27 Dec 2026 UTC. All grant and transport fixtures used disposable data.
 
