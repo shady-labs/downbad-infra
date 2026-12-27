@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Promote signed CLI v1.1.5 and test both standalone regional builds with the shared radar dependency.
+
 - Add independently verified apex radar series and exact regional aliases. Keep saved CLI sessions on the issuing origin from the first request. Match the verified alert sender display name.
 
 - Add audited community probe administration, single-use invitations, signed browser pairing and separate host and administrator pause controls.

@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Installer promotion and regional packages · 27 Dec 2026
+
+[API #170](https://github.com/shady-labs/downbad-infra/pull/170) and [web #142](https://github.com/shady-labs/downbad-interface/pull/142) shipped. Radar switched at 21:01:20 UTC after the slow sample gate held. All three series advanced with untouched prior history. The web gateway now uses the verified direct alias. One scheduler remained active. Both isolated packages build with the new dependency. The release owner should recheck signed receipt timestamps after each regional promotion and use [the service runbook](docs/service-routing.md) for independent rollback.
+
+[CLI v1.1.5](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.5) passed publisher, master commit, provenance, eight GitHub asset digests and six binary checksum checks. The PR requires the three hosted signed install, upgrade, reinstall and rollback jobs. Check both installer paths on the four API entry points after promotion. Restore SERVED_VERSION v1.1.4 separately if needed. No change to the agent or browser origins.
+
 ## Technical rebrand · radar and service compatibility · 27 Dec 2026
 
 [Web #125](https://github.com/shady-labs/downbad-interface/issues/125) covers API #155–159. At baseline the pilot had three operational legacy series, no associated active alert rules or open incidents, and one 30-second schedule. Keep that job and the previous hostnames. The new direct API passed public HTTPS comparisons. Both probe aliases terminated TLS and rejected anonymous traffic. Signed observations still gate dispatch.
