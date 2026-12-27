@@ -29,6 +29,8 @@ type request struct {
 	ID      string `json:"id,omitempty"`
 	Nonce   string `json:"nonce,omitempty"`
 	reading
+	Reserved int `json:"reservedKiB,omitempty"`
+	Limit    int `json:"limitMiB,omitempty"`
 }
 
 func signed(raw []byte, path string) (request, bool) {
@@ -43,9 +45,12 @@ func signed(raw []byte, path string) (request, bool) {
 	if !ok || !valid || err != nil || !ed25519.Verify(device, data, signature) || !strict(data, &req) || req.Device != env.Device || req.Type != path || req.Version != 1 {
 		return req, false
 	}
-	if path == "poll" {
+	if path == "poll" || path == "pair" {
 		_, ok = decode(req.Nonce, 16)
-		return req, ok && req.ID == "" && req.reading == (reading{At: req.At})
+		return req, ok && req.Limit == 0 && req.Reserved == 0 && req.ID == "" && req.reading == (reading{At: req.At})
+	}
+	if req.Limit < 0 || req.Limit > 128 || req.Reserved < 0 || req.Reserved > req.Limit*1024 {
+		return req, false
 	}
 	if _, ok = decode(req.ID, 16); !ok || req.Nonce != "" || req.Total < 0 || req.Total > 8500 || req.First < 0 || req.First > req.Total {
 		return req, false
@@ -63,6 +68,9 @@ func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, 
 	if !ok {
 		return status(403), nil
 	}
+	if path == "pair" {
+		return p.bind(ctx, req)
+	}
 	// Unknown public keys cannot contend for a lease or inflate host counters.
 	var known bool
 	if err := p.pool.QueryRow(ctx, "SELECT EXISTS(SELECT FROM overline.community_host WHERE device=$1 AND policy=$2)", req.Device, Policy).Scan(&known); err != nil {
@@ -79,7 +87,7 @@ func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, 
 			return refused(ctx, tx)
 		}
 		if path == "result" {
-			if s.state != "active" || !s.window(now) {
+			if s.heldFrom != "" || s.state != "active" || !s.window(now) {
 				return refused(ctx, tx)
 			}
 			tag, err := tx.Exec(ctx, `UPDATE overline.community_jobs SET measured=$1,status=$2,first_ms=$3,total_ms=$4,category=$5
@@ -90,6 +98,11 @@ func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, 
 			}
 			if tag.RowsAffected() != 1 {
 				return refused(ctx, tx)
+			}
+			if req.Limit > 0 {
+				if _, err = tx.Exec(ctx, "UPDATE overline.community_host SET reserved_kib=$1,limit_mib=$2 WHERE slot", req.Reserved, req.Limit); err != nil {
+					return response{}, err
+				}
 			}
 			return status(204), nil
 		}

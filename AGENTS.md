@@ -1,5 +1,9 @@
 # pninefive API
 
+## Community probes
+
+Keep the optional test separate. For guided invitations require a fresh administrator session, audit every mutation in the same transaction and expose the private link only on creation. Bind a device only after explicit consent, browser confirmation and signed proof within the trial window. Test with loopback fixtures only. Never issue a live invitation as a deploy check. Follow the [runbook](docs/community-pilot.md).
+
 ## Workspace review safeguards
 
 Keep current monitor decisions, individual attempts and coverage gaps distinct. Test duplicate reuse and name inheritance against the locked server, with no retroactive rename. Retest email preview, consent, scoped opt-out, provider failures and queued delivery on disposable TLS PostgreSQL before changing the sender. Keep CLI login advice specific to authentication failures. See [reliability contracts](docs/reliability.md).

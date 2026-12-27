@@ -500,6 +500,37 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 	request(ownerToken, "/app/auth/workspace/select", object{"slug": owner}, 200)
 	request(ownerToken, "/admin", nil, 204)
 	request(userToken, "/admin/overview", nil, 403)
+	const pilotPath = "/admin/community"
+	request("", pilotPath, nil, 401)
+	request(userToken, pilotPath, nil, 403)
+	request(userToken, pilotPath, object{"action": "invite"}, 403)
+	request(ownerToken, pilotPath, object{}, 400)
+	request(ownerToken, pilotPath, object{"action": "invite", "confirmed": true, "revision": "stale"}, 409)
+	if result := parse(request(ownerToken, pilotPath, nil, 200)); result["revision"] == nil || result["invite"] != nil || result["session"] != nil {
+		t.Fatal("pilot snapshot")
+	}
+	t.Run("pilot admin link and audit", func(t *testing.T) {
+		t.Setenv("P95_COMMUNITY_SIGNING_SEED", opaque())
+		snap := parse(request(ownerToken, pilotPath, nil, 200))
+		if snap["state"] != "empty" {
+			t.Fatal("unexpected occupied fixture")
+		}
+		invite := parse(request(ownerToken, pilotPath, object{"action": "invite", "confirmed": true, "revision": snap["revision"], "stop": time.Now().Add(time.Hour).Unix()}, 200))
+		code, _ := invite["invite"].(string)
+		if len(code) != 43 || invite["state"] != "invited" {
+			t.Fatal("invite missing")
+		}
+		read := parse(request(ownerToken, pilotPath, nil, 200))
+		if read["invite"] != nil || read["device"] != nil {
+			t.Fatal("leaked pilot data")
+		}
+		revoked := parse(request(ownerToken, pilotPath, object{"action": "revoke", "revision": read["revision"]}, 200))
+		request(ownerToken, pilotPath, object{"action": "delete", "revision": revoked["revision"]}, 200)
+		var n int
+		if err := admin.QueryRow(ctx, "SELECT count(*) FROM overline.admin_audit WHERE actor=$1 AND action LIKE 'community %' AND target='Delhi pilot' AND detail='' AND decision='allow'", owner).Scan(&n); err != nil || n != 3 {
+			t.Fatal("missing sanitized audit")
+		}
+	})
 	overview := parse(request(ownerToken, "/admin/overview", nil, 200))
 	if overview["canManageAdmins"] != true || overview["handle"] != owner {
 		t.Fatal("owner not recognized")

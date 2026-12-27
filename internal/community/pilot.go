@@ -46,6 +46,10 @@ func New(pool *pgxpool.Pool) *Pilot {
 }
 
 type slot struct {
+	guided, redeemed               bool
+	revision, locator, heldFrom    string
+	pairUntil                      int64
+	reserved, limit                int
 	enabled                        bool
 	next                           int64
 	device, state, session, policy string
@@ -100,7 +104,7 @@ func (p *Pilot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.EscapedPath(), Prefix)
 	browser := strings.HasPrefix(path, "browser/")
 	// A key alone cannot open the pilot. Only the operator can create a slot.
-	if !browser && (len(p.key) == 0 || path != "poll" && path != "result") {
+	if !browser && (len(p.key) == 0 || path != "poll" && path != "result" && path != "pair") {
 		reply(w, status(404))
 		return
 	}
@@ -143,18 +147,25 @@ func (p *Pilot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (p *Pilot) locked(ctx context.Context, fn func(pgx.Tx, *slot, int64) (response, error)) (response, error) {
 	var out response
 	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
-		var s slot
-		if err := tx.QueryRow(ctx, "SELECT enabled,next_at FROM overline.community_gate WHERE slot FOR UPDATE").Scan(&s.enabled, &s.next); err != nil {
-			return err
-		}
-		err := tx.QueryRow(ctx, "SELECT device,state,session_id,policy,expires,stop_at,last_poll,start_hour,end_hour FROM overline.community_host WHERE slot FOR UPDATE").Scan(&s.device, &s.state, &s.session, &s.policy, &s.expires, &s.stop, &s.lastPoll, &s.start, &s.end)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		s, err := lockSlot(ctx, tx)
+		if err != nil {
 			return err
 		}
 		out, err = fn(tx, &s, p.now().Unix())
 		return err
 	})
 	return out, err
+}
+func lockSlot(ctx context.Context, tx pgx.Tx) (slot, error) {
+	var s slot
+	if err := tx.QueryRow(ctx, "SELECT enabled,next_at FROM overline.community_gate WHERE slot FOR UPDATE").Scan(&s.enabled, &s.next); err != nil {
+		return s, err
+	}
+	err := tx.QueryRow(ctx, "SELECT device,state,session_id,policy,expires,stop_at,last_poll,start_hour,end_hour,guided,invite_hash IS NULL,revision::text,locator,pair_until,held_from,reserved_kib,limit_mib FROM overline.community_host WHERE slot FOR UPDATE").Scan(&s.device, &s.state, &s.session, &s.policy, &s.expires, &s.stop, &s.lastPoll, &s.start, &s.end, &s.guided, &s.redeemed, &s.revision, &s.locator, &s.pairUntil, &s.heldFrom, &s.reserved, &s.limit)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return s, err
+	}
+	return s, nil
 }
 func cancelOpen(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, "UPDATE overline.community_jobs SET cancelled=true WHERE measured IS NULL AND NOT cancelled")
@@ -165,7 +176,7 @@ func (s *slot) window(t int64) bool {
 	return hour >= s.start && hour < s.end && t < s.stop
 }
 func (s *slot) due(now int64) int64 {
-	if !s.enabled || s.state != "active" {
+	if !s.enabled || s.heldFrom != "" || s.state != "active" {
 		return 0
 	}
 	t := max(s.next, now)

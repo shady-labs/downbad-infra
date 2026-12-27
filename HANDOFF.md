@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Guided Delhi pilot · 27 Dec 2026
+
+[Web #132](https://github.com/shady-labs/downbad-interface/issues/132) · [Runbook](docs/community-pilot.md). Deploy additive 030 first, then signed probe-v0.2.0 and the web and skills changes. Default empty slot. Never issue a real invite during rollout. Coordinator must confirm retention, authority, budget and stop time before a supervised trial. Keep old device-bound invitations working. Check the PR for current production evidence.
+
+Passed disposable TLS PostgreSQL, race, CLI, preview validation, prior-revision rehearsal and synthetic Chrome administrator → host → signed worker → first reading → withdrawal. Independent review covered isolation and pause controls. Operator verifies migration logs, gate, API and worker beyond 90 seconds. Stop dispatch before rollback and retain schema. Field evidence stays with #164.
+
 ## Skip repeat passkey setup · 27 Dec 2026
 
 [Returning sign-in #126](https://github.com/shady-labs/downbad-interface/issues/126). Both old-key login paths now skip automatic creation when this account has a saved native key. This works before the first native sign-in. Keep migration reporting tied to actual native use. Manual backup registration keeps duplicate protection.

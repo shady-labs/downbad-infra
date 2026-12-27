@@ -8,6 +8,7 @@ import (
 )
 
 type consent struct {
+	Locator string `json:"locator"`
 	Invite  string `json:"invite"`
 	Device  string `json:"device"`
 	Policy  string `json:"policy"`
@@ -24,6 +25,10 @@ type reading struct {
 	Error  string `json:"error"`
 }
 type view struct {
+	Guided      bool      `json:"guided"`
+	Accepted    int       `json:"accepted"`
+	Reserved    int       `json:"reservedKiB,omitempty"`
+	Limit       int       `json:"limitMiB,omitempty"`
 	State       string    `json:"state"`
 	Session     string    `json:"session"`
 	Start       int       `json:"start"`
@@ -94,7 +99,7 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 			return status(403), nil
 		}
 		if action == "logout" {
-			_, err := tx.Exec(ctx, "UPDATE overline.community_host SET session_hash=NULL,session_id='' WHERE slot")
+			_, err := tx.Exec(ctx, "UPDATE overline.community_host SET session_hash=NULL,session_id='',locator='',pair_until=0 WHERE slot")
 			return endSession("signed_out"), err
 		}
 		if action == "delete" || action == "deny" && s.state == "invited" {
@@ -115,10 +120,30 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 		if !s.enabled || now >= s.stop {
 			s.state = "revoked"
 		}
+		if s.heldFrom != "" && (action == "pause" || action == "resume") {
+			return status(409), nil
+		}
 		if action != "status" {
 			switch action {
+			case "accept":
+				if !s.guided || s.state != "invited" || s.policy != "" || !req.Consent || req.Policy != Policy || now+lifetime >= s.stop {
+					return status(403), nil
+				}
+				s.policy = Policy
+				if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET approved_at=$1,policy=$2 WHERE slot", now, Policy); err != nil {
+					return response{}, err
+				}
+			case "connect":
+				if _, ok := decode(req.Locator, 32); !ok || !s.guided || s.state != "invited" || s.policy != Policy || now+lifetime >= s.stop {
+					return status(403), nil
+				}
+				s.locator = req.Locator
+				s.pairUntil = min(now+300, s.expires)
+				if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET locator=$1,pair_until=$2 WHERE slot", s.locator, s.pairUntil); err != nil {
+					return response{}, err
+				}
 			case "approve":
-				if s.state != "invited" || req.Device != s.device || !req.Consent || req.Policy != Policy || now+lifetime >= s.stop {
+				if s.guided || s.state != "invited" || req.Device != s.device || !req.Consent || req.Policy != Policy || now+lifetime >= s.stop {
 					return status(403), nil
 				}
 				s.state = "active"
@@ -154,49 +179,63 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 			if err := cancelOpen(ctx, tx); err != nil {
 				return response{}, err
 			}
-			if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET state=$1,start_hour=$2,end_hour=$3 WHERE slot", s.state, s.start, s.end); err != nil {
+			if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET state=$1,start_hour=$2,end_hour=$3,revision=gen_random_uuid() WHERE slot", s.state, s.start, s.end); err != nil {
 				return response{}, err
 			}
 		}
-		v := s.info(now)
-		rows, err := tx.Query(ctx, "SELECT measured,status,first_ms,total_ms,category FROM overline.community_jobs WHERE measured IS NOT NULL ORDER BY issued DESC")
-		if err != nil {
-			return response{}, err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var d reading
-			if err = rows.Scan(&d.At, &d.Status, &d.First, &d.Total, &d.Error); err != nil {
-				return response{}, err
-			}
-			if len(v.Recent) < 6 {
-				v.Recent = append(v.Recent, d)
-			}
-			if v.LastAttempt == 0 {
-				v.LastAttempt = d.At
-			}
-			if d.Status == 200 && v.LastSuccess == 0 {
-				v.LastSuccess = d.At
-			}
-		}
-		if s.state == "active" {
-			v.State = "waiting"
-			if v.LastAttempt > 0 {
-				v.State = "fresh"
-				if now-v.LastAttempt > 600 {
-					v.State = "stale"
-				}
-			} else if s.next > 0 && s.next <= now && s.lastPoll > 0 {
-				v.State = "stale"
-			}
-		}
-		return response{200, v, ""}, rows.Err()
+		v, err := s.activity(ctx, tx, now)
+		return response{200, v, ""}, err
 	})
 }
+func (s *slot) activity(ctx context.Context, tx pgx.Tx, now int64) (view, error) {
+	v := s.info(now)
+	rows, err := tx.Query(ctx, "SELECT measured,status,first_ms,total_ms,category FROM overline.community_jobs WHERE measured IS NOT NULL ORDER BY issued DESC")
+	if err != nil {
+		return v, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var d reading
+		if err = rows.Scan(&d.At, &d.Status, &d.First, &d.Total, &d.Error); err != nil {
+			return v, err
+		}
+		v.Accepted++
+		if len(v.Recent) < 6 {
+			v.Recent = append(v.Recent, d)
+		}
+		if v.LastAttempt == 0 {
+			v.LastAttempt = d.At
+		}
+		if d.Status == 200 && v.LastSuccess == 0 {
+			v.LastSuccess = d.At
+		}
+	}
+	if s.state == "active" {
+		v.State = "waiting"
+		if v.LastAttempt > 0 {
+			v.State = "fresh"
+			if now-v.LastAttempt > 600 {
+				v.State = "stale"
+			}
+		} else if s.next > 0 && s.next <= now && s.lastPoll > 0 {
+			v.State = "stale"
+		}
+	}
+	if s.heldFrom != "" && s.state == "paused" {
+		v.State = "held"
+	}
+	return v, rows.Err()
+}
 func (s *slot) info(now int64) view {
-	v := view{State: s.state, Start: s.start, End: s.end, Session: s.session, Expires: s.stop, Stop: s.stop, Next: s.due(now), Recent: []reading{}}
+	v := view{Guided: s.guided, Reserved: s.reserved, Limit: s.limit, State: s.state, Start: s.start, End: s.end, Session: s.session, Expires: s.stop, Stop: s.stop, Next: s.due(now), Recent: []reading{}}
 	if s.state == "invited" {
 		v.Expires = s.expires
+		if s.guided && s.policy == Policy {
+			v.State = "setup"
+			if s.locator != "" && now < s.pairUntil {
+				v.State = "pairing"
+			}
+		}
 	}
 	return v
 }

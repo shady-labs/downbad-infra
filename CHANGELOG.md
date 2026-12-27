@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add audited community probe administration, single-use invitations, signed browser pairing and separate host and administrator pause controls.
+
 - Skip the setup prompt on old-key sign-in once the account has a pninefive.xyz passkey. You can still add a backup manually.
 
 - Add a closed, invite-only Delhi pilot with isolated signed measurements, participant controls and an operator stop switch.
