@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
+	"github.com/shady-labs/cockblock-api/internal/community"
 )
 
 var visitPattern = regexp.MustCompile(`^/admin/workspace/([^/]+)(/context|/api(?:/.*)?)?$`)
@@ -83,7 +84,24 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 	report := reportPattern.FindStringSubmatch(path)
 	match := visitPattern.FindStringSubmatch(path)
 	api := match != nil && strings.HasPrefix(match[2], "/api")
-	if manage {
+	var command []byte
+	if path == "/admin/community" {
+		if r.URL.RawQuery != "" || len(r.Header.Values("Authorization")) > 0 || len(r.Header.Values("X-Downbad-Workspace")) > 0 {
+			return missing
+		}
+		if r.Method == "POST" {
+			data, err := requestBody(r, 4096)
+			if err != nil {
+				return err
+			}
+			if len(data) == 0 {
+				return fail(400, "Choose a probe action.")
+			}
+			command = data
+		} else if !read {
+			return missing
+		}
+	} else if manage {
 		data, err := requestBody(r, 4096)
 		if err != nil {
 			return err
@@ -108,6 +126,18 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 		switch {
 		case path == "/admin":
 			status = 204
+		case path == "/admin/community":
+			var action string
+			body, action, err = community.New(h.pool).Admin(ctx, tx, command)
+			if errors.Is(err, community.ErrTransition) {
+				return fail(409, "The pilot changed or is unavailable. Refresh and try again.")
+			}
+			if errors.Is(err, community.ErrInput) {
+				return fail(400, "Check your confirmation and choose a stop time between 15 minutes and 24 hours from now.")
+			}
+			if err == nil && action != "" {
+				err = actor.audit(ctx, tx, "community "+action, "Delhi pilot", "")
+			}
 		case path == "/admin/overview":
 			body, err = h.overview(ctx, tx, actor, now)
 		case report != nil:

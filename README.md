@@ -1,5 +1,7 @@
 # pninefive API
 
+**Guided invitations** · [God Mode → Community probes](https://pninefive.xyz/admin#probes) manages a private trial with one Windows PC. A fresh admin session is required. [How access, pairing and withdrawal work](docs/community-pilot.md).
+
 **Delhi pilot** · [Operator guide and consent contract](docs/community-pilot.md). The manual baseline stays public. One separate Windows probe can participate by invitation only. Dispatch starts closed.
 
 **Passkeys** · New signups, sign-ins and backups on [pninefive.xyz](https://pninefive.xyz/app?login) default to pninefive.xyz. Returning users can select **Can’t use your passkey? → Use my old passkey**, then **Save passkey** to add a native credential to the same account. After the first native key is saved, old-key sign-ins skip the offer on every device. The original key still works. New passkey requests check for duplicates on the destination domain and retain unclassified credentials in that check. God Mode → Users tracks confirmed sign-ins after migration 028. Credentials with no evidence stay unknown. [How sign-in transitions work](docs/reliability.md#native-passkeys).
