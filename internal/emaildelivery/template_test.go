@@ -49,6 +49,10 @@ func TestEmailLayouts(t *testing.T) {
 				t.Fatal(err)
 			}
 			html, plain := buf.String(), c.plainText()
+			const notice = "This inbox isn’t monitored."
+			if strings.Count(html, notice) != 1 || strings.Count(plain, notice) != 1 {
+				t.Fatal("expected one unmonitored inbox notice in each format")
+			}
 			if link != "" && c.Link != s.origin+link {
 				t.Fatal("unexpected resource link", c.Link)
 			}
