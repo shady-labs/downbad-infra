@@ -117,7 +117,7 @@ Choose an epic for a coordinated release or pick an unblocked child issue to con
 
 ## Continuous integration
 
-[GitHub Actions](.github/workflows/ci.yml) runs on pull requests to master, pushes to master and manual runs. Go verifies modules and runs vet, the race suite against disposable TLS PostgreSQL, a separate worker cycle, preview compilation and six CLI cross-builds. Run `bash scripts/test-postgres.sh` with Docker and OpenSSL 3 from the repo root to reproduce the database checks. The fixture binds to loopback, applies the 001–008 baseline, then exercises the migration ledger and runtime grants. Vercel alone runs live migration checks and deployment.
+[GitHub Actions](.github/workflows/ci.yml) runs on every pull request, pushes to master and manual runs. Go verifies modules and runs vet, the race suite against disposable TLS PostgreSQL, a separate worker cycle, preview compilation and six CLI cross-builds. Run `bash scripts/test-postgres.sh` with Docker and OpenSSL 3 from the repo root to reproduce the database checks. The fixture binds to loopback, applies the 001–008 baseline, then exercises the migration ledger and runtime grants. Vercel alone runs live migration checks and deployment.
 
 ## Sprint 4 · Developer access
 
@@ -279,10 +279,10 @@ GitHub protects `master` for everyone, including admins. Direct pushes, force pu
 
 1. Start a short-lived branch from the latest `master`. Use a fork if you lack write access.
 2. Run the [local checks](CONTRIBUTING.md), update [HANDOFF.md](HANDOFF.md) before each push and push your branch.
-3. Open a pull request into `master`. Describe how you tested the change and review the Vercel preview. A contributor with merge access can merge their own PR without a second approval.
+3. Open a pull request into `master`. Include test results. For a hosted preview, use a branch like `preview/login` and review the build for the current commit. A contributor with merge access can merge their own PR without a second approval.
 4. Merge on GitHub and verify the [production release](RELEASING.md). GitHub automatically deletes eligible source branches in this repository after merge. Forks control their own cleanup.
 
-Vercel validates migration files in previews. On production builds it applies pending Supabase migrations before publishing the API. A migration failure stops the release.
+Vercel automatically deploys `master` to production. Only `preview/*` branches request a hosted preview. GitHub CI runs local preview compilation and migration validation on every PR. On production builds it applies pending Supabase migrations before publishing the API. A migration failure stops the release.
 
 Vercel handles builds directly through its Git integration. Run the full test suite locally and include the results in your PR.
 

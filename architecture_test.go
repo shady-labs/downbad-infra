@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,5 +45,24 @@ func TestArchitecture(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestVercelDeploymentBranches(t *testing.T) {
+	data, err := os.ReadFile("vercel.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct {
+		Git struct {
+			DeploymentEnabled map[string]bool
+		}
+	}
+	if err := json.Unmarshal(data, &config); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"**": false, "master": true, "preview/*": true}
+	if !maps.Equal(config.Git.DeploymentEnabled, want) {
+		t.Fatalf("Vercel deployment branches = %v, want %v", config.Git.DeploymentEnabled, want)
 	}
 }
