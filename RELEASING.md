@@ -1,6 +1,10 @@
 # Releasing down bad API
 
-Vercel builds merges into `master` for production in `team-shady/cockblock-api`. Other branches get preview URLs. Run the [local checks](CONTRIBUTING.md) before merging. Vercel builds do not run the full test suite. The [Go build](docs/go-migration.md) checks migrations and runs the compiled service in read-only preflight mode before publishing the API. The scheduler stays in place. Configure a separate preview database and app origin before testing authenticated requests.
+Use a short-lived branch such as `fix/login` for routine work. For a hosted Vercel preview, start from `master` with `git switch -c preview/login` and push that branch. Use a single name after `preview/`. Each push to that branch requests a new build and shares the team deployment quota.
+
+For a routine PR, wait for GitHub checks. For an opted-in preview, also verify the Vercel build matches the PR head. After merging, compare the live deployment commit with `master`. If the team reaches its deployment limit, check capacity and the latest commit before retrying production.
+
+Vercel builds merges into `master` for production in `team-shady/cockblock-api`. Only `preview/*` branches request preview URLs. GitHub CI runs on every PR. Run the [local checks](CONTRIBUTING.md) before merging. Vercel builds do not run the full test suite. The [Go build](docs/go-migration.md) checks migrations and runs the compiled service in read-only preflight mode before publishing the API. The scheduler stays in place. Configure a separate preview database and app origin before testing authenticated requests.
 
 Follow the [release safeguards](docs/release-safeguards.md) for every candidate.
 
