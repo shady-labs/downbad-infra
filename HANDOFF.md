@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Security findings · 27 Dec 2026 UTC
+
+[Infra #35](https://github.com/shady-labs/downbad-infra/issues/35) under [#80](https://github.com/shady-labs/downbad-infra/issues/80) builds on [observations #160](https://github.com/shady-labs/downbad-infra/pull/160). Migration 032 groups historical failures into open findings pending fresh verification and tracks subsequent transitions atomically with observation delivery. [API and CLI contract](docs/security-findings.md) covers effective exception expiry, assignment, verification, history and read/write separation. Certificate checks default to high severity and other rules to medium. No automatic scanning, notifications or CLI publication. The web inbox remains [interface #26](https://github.com/shady-labs/downbad-interface/issues/26).
+
+Go 1.27.5 module verification, vet, preview build, six CLI builds and shell installer passed. Disposable TLS PostgreSQL covered a healthy site with an expiring certificate, duplicate delivery, expiry, stale and late results, recurrence, scoped CLI and browser access, migration import, previous API d8bcccb and worker rollback. The first race run failed macOS probe staging. The full suite passed with GNU coreutils. After integrating the independent #173 fix at d268a08 the default Mac root race tests, vet and preview build passed. No production writes during testing. See the PR for hosted and deployment evidence. Release owner checks migration 032, runtime preflight, signed-out routing, both production aliases and worker freshness before closing #35. Roll back the executable only and retain the additive schema and history.
+
 ## Service verification · 27 Dec 2026
 
 [Technical rebrand](https://github.com/shady-labs/downbad-interface/issues/125) · [Probe verification](https://github.com/shady-labs/downbad-infra/issues/157). CLI v1.1.5 matched both live installers on all four routes after #171. The web upstream uses api.pninefive.xyz. Both regional aliases produced signed samples. One 30-second scheduler remains. Production mail verification, test, simulated outage, recovery and opt-out passed. The mail owner still needs to confirm reply handling. Keep the old routes and sender available for independent rollback.

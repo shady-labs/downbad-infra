@@ -1,5 +1,7 @@
 # pninefive API
 
+**Security findings** · [Review and manage a finding](docs/security-findings.md) from the API or source-built CLI. Each asset and rule has a single record. Exceptions expire automatically and a fresh passing observation verifies recovery.
+
 **Regional packaging** · Run `sh scripts/package-probe.sh bom1` or `sh scripts/package-probe.sh sin1` from the repository root. Each build prints its own directory under `TMPDIR` (default `/tmp`). Deploy only that directory to the matching [regional project](docs/http-locations.md).
 
 **Service addresses** · Use [pninefive.xyz](https://pninefive.xyz) for the dashboard, CLI sign-in and MCP. Direct integrations can use [api.pninefive.xyz](https://api.pninefive.xyz/health). Keep each existing credential on its original host. See [routing and rollback](docs/service-routing.md), [radar history](docs/radar.md) and [email delivery](docs/email-alerts.md).
