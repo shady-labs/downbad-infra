@@ -2,6 +2,8 @@
 
 **Passkeys** · New signups, sign-ins and backups on [pninefive.xyz](https://pninefive.xyz/app?login) default to pninefive.xyz. Returning users can select **Use my old passkey**, then **Save passkey** to add a native credential to the same account. The old credential stays valid. Enrollment uses the existing passkey and challenge tables. [How sign-in transitions work](docs/reliability.md#native-passkeys).
 
+**Security observations** · [Connect an asset-bound writer](docs/security-observations.md) to record a check result or a collection gap. Review its source time, receipt time and rule version through the API or source-built CLI. A retry reuses the original receipt.
+
 **Security inventory** · [Register one authorized asset](docs/security-inventory.md) without creating an uptime monitor. The API and source-built CLI calculate fresh coverage across applicable enabled checks and show pending, stale, disabled and unsupported checks separately. No collector is enabled.
 
 The [agent installer](https://pninefive.xyz/install.sh) serves signed v1.5.2. Existing hosts keep their identity and update policy.

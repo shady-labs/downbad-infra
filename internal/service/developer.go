@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
+	"github.com/shady-labs/cockblock-api/internal/features"
 	"github.com/shady-labs/cockblock-api/internal/mcp"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 )
@@ -29,8 +30,8 @@ func developerPermission(method, path string) string {
 	}
 	resource, _, _ := strings.Cut(strings.TrimPrefix(path, "/v1/"), "/")
 	switch resource {
-	case "assets":
-		if path != "/v1/assets" || (method != "GET" && method != "POST") {
+	case "assets", "observations":
+		if path != "/v1/"+resource || (method != "GET" && method != "POST") {
 			return ""
 		}
 	case "monitors", "incidents", "deployments":
@@ -115,6 +116,14 @@ func developerRequest(store *postgres.Store, w http.ResponseWriter, r *http.Requ
 		}
 		if required == "" || !slices.Contains(access.Scopes, required) {
 			failure(out, 403, "The key does not grant this operation.")
+			return
+		}
+		if req.URL.EscapedPath() == "/v1/observations" {
+			if path == "/mcp" || access.Client != "key" {
+				failure(out, 403, "Use a dedicated developer key.")
+				return
+			}
+			features.ServeObservations(out, req, store.Pool(), access)
 			return
 		}
 		workspace(out, req, access.Slug)

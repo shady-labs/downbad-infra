@@ -26,6 +26,8 @@ const help = `pninefive CLI • append --json for compact machine output
   monitors list
   monitors create URL [--name NAME] [--interval 120s]
   monitors history ID [--range 24h]
+  observations list ASSET_ID      Recent history (observations:read)
+  observations record FILE.json   Submit one event (asset-bound writer)
   assets list                     Show inventory and coverage (assets:read)
   assets record FILE.json         Save one inventory snapshot (assets:write)
   servers list
@@ -159,21 +161,26 @@ func (c *client) run(args []string) (any, error) {
 	f.SetOutput(io.Discard)
 	valid := func(from int) bool { return f.Parse(args[from:]) == nil && f.NArg() == 0 }
 	switch args[0] + " " + args[1] {
-	case "assets record":
+	case "observations list":
+		if len(args) != 3 || !resourceID.MatchString(args[2]) {
+			return nil, usage
+		}
+		return c.get("/v1/observations?assetId=" + args[2])
+	case "assets record", "observations record":
 		if len(args) != 3 {
 			return nil, usage
 		}
 		file, err := os.Open(args[2])
 		if err != nil {
-			return nil, errors.New("cannot open asset snapshot")
+			return nil, errors.New("cannot open JSON record")
 		}
 		defer file.Close()
 		data, err := io.ReadAll(io.LimitReader(file, 32769))
 		var snapshot object
 		if err != nil || len(data) > 32768 || json.Unmarshal(data, &snapshot) != nil || snapshot == nil {
-			return nil, errors.New("expected one JSON asset object up to 32 KiB")
+			return nil, errors.New("expected one JSON object up to 32 KiB")
 		}
-		return c.request("POST", "/v1/assets", snapshot)
+		return c.request("POST", "/v1/"+args[0], snapshot)
 	case "monitors create":
 		if len(args) < 3 {
 			return nil, usage
