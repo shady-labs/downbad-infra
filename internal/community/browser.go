@@ -25,20 +25,22 @@ type reading struct {
 	Error  string `json:"error"`
 }
 type view struct {
-	Guided      bool      `json:"guided"`
-	Accepted    int       `json:"accepted"`
-	Reserved    int       `json:"reservedKiB,omitempty"`
-	Limit       int       `json:"limitMiB,omitempty"`
-	State       string    `json:"state"`
-	Session     string    `json:"session"`
-	Start       int       `json:"start"`
-	End         int       `json:"end"`
-	Expires     int64     `json:"expires"`
-	Stop        int64     `json:"stop"`
-	LastSuccess int64     `json:"lastSuccess"`
-	LastAttempt int64     `json:"lastAttempt"`
-	Next        int64     `json:"next"`
-	Recent      []reading `json:"recent"`
+	Ongoing          bool      `json:"ongoing"`
+	PromotionPending bool      `json:"promotionPending"`
+	Guided           bool      `json:"guided"`
+	Accepted         int       `json:"accepted"`
+	Reserved         int       `json:"reservedKiB,omitempty"`
+	Limit            int       `json:"limitMiB,omitempty"`
+	State            string    `json:"state"`
+	Session          string    `json:"session"`
+	Start            int       `json:"start"`
+	End              int       `json:"end"`
+	Expires          int64     `json:"expires"`
+	Stop             int64     `json:"stop"`
+	LastSuccess      int64     `json:"lastSuccess"`
+	LastAttempt      int64     `json:"lastAttempt"`
+	Next             int64     `json:"next"`
+	Recent           []reading `json:"recent"`
 }
 
 func endSession(state string) response {
@@ -85,7 +87,7 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 			s.session = sid
 			return response{200, s.info(now), raw}, nil
 		}
-		if s.session == "" || now >= s.stop+86400 {
+		if s.session == "" || now >= s.sessionExpires() {
 			return status(401), nil
 		}
 		var valid bool
@@ -99,7 +101,7 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 			return status(403), nil
 		}
 		if action == "logout" {
-			_, err := tx.Exec(ctx, "UPDATE overline.community_host SET session_hash=NULL,session_id='',locator='',pair_until=0 WHERE slot")
+			_, err := tx.Exec(ctx, "UPDATE overline.community_host SET session_hash=NULL,session_id='',locator='',pair_until=0,promotion_pending=false,revision=gen_random_uuid() WHERE slot")
 			return endSession("signed_out"), err
 		}
 		if action == "delete" || action == "deny" && s.state == "invited" {
@@ -126,15 +128,15 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 		if action != "status" {
 			switch action {
 			case "accept":
-				if !s.guided || s.state != "invited" || s.policy != "" || !req.Consent || req.Policy != Policy || now+lifetime >= s.stop {
+				if !s.guided || s.state != "invited" || s.policy != "" || !req.Consent || req.Policy != s.acceptedPolicy() || now+lifetime >= s.stop {
 					return status(403), nil
 				}
-				s.policy = Policy
-				if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET approved_at=$1,policy=$2 WHERE slot", now, Policy); err != nil {
+				s.policy = s.acceptedPolicy()
+				if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET approved_at=$1,policy=$2,ongoing_at=CASE WHEN $3 THEN $1::bigint ELSE 0 END WHERE slot", now, s.policy, s.ongoing()); err != nil {
 					return response{}, err
 				}
 			case "connect":
-				if _, ok := decode(req.Locator, 32); !ok || !s.guided || s.state != "invited" || s.policy != Policy || now+lifetime >= s.stop {
+				if _, ok := decode(req.Locator, 32); !ok || !s.guided || s.state != "invited" || s.policy != s.acceptedPolicy() || now+lifetime >= s.stop {
 					return status(403), nil
 				}
 				s.locator = req.Locator
@@ -150,6 +152,27 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 				if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET approved_at=$1,policy=$2 WHERE slot", now, Policy); err != nil {
 					return response{}, err
 				}
+			case "promote", "decline-promotion":
+				if !s.guided || !s.promotionPending || s.policy != Policy || s.ongoing() || s.state != "active" && s.state != "paused" {
+					return status(409), nil
+				}
+				if action == "promote" {
+					if !req.Consent || req.Policy != ongoingPolicy {
+						return status(403), nil
+					}
+					s.policy, s.stop = ongoingPolicy, ongoingStop
+					if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET promotion_pending=false,policy=$1,stop_at=$2,ongoing_at=$3,revision=gen_random_uuid() WHERE slot", s.policy, s.stop, now); err != nil {
+						return response{}, err
+					}
+				} else {
+					if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET promotion_pending=false,revision=gen_random_uuid() WHERE slot"); err != nil {
+						return response{}, err
+					}
+				}
+				s.promotionPending = false
+				// A grant extension cannot reset a pause, issue work or cancel an outstanding check.
+				v, err := s.activity(ctx, tx, now)
+				return response{200, v, ""}, err
 			case "pause":
 				if s.state != "active" {
 					return status(409), nil
@@ -170,6 +193,10 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 				s.start, s.end = *req.Start, *req.End
 			case "revoke":
 				s.state = "revoked"
+				s.promotionPending = false
+				if s.revokedAt == 0 {
+					s.revokedAt = now
+				}
 				if _, err := tx.Exec(ctx, "UPDATE overline.community_gate SET enabled=false WHERE slot"); err != nil {
 					return response{}, err
 				}
@@ -179,7 +206,7 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 			if err := cancelOpen(ctx, tx); err != nil {
 				return response{}, err
 			}
-			if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET state=$1,start_hour=$2,end_hour=$3,revision=gen_random_uuid() WHERE slot", s.state, s.start, s.end); err != nil {
+			if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET state=$1,start_hour=$2,end_hour=$3,revoked_at=$4,promotion_pending=$5,revision=gen_random_uuid() WHERE slot", s.state, s.start, s.end, s.revokedAt, s.promotionPending); err != nil {
 				return response{}, err
 			}
 		}
@@ -227,10 +254,10 @@ func (s *slot) activity(ctx context.Context, tx pgx.Tx, now int64) (view, error)
 	return v, rows.Err()
 }
 func (s *slot) info(now int64) view {
-	v := view{Guided: s.guided, Reserved: s.reserved, Limit: s.limit, State: s.state, Start: s.start, End: s.end, Session: s.session, Expires: s.stop, Stop: s.stop, Next: s.due(now), Recent: []reading{}}
+	v := view{Guided: s.guided, Ongoing: s.ongoing(), PromotionPending: s.promotionPending && s.enabled && now < s.stop && (s.state == "active" || s.state == "paused"), Reserved: s.reserved, Limit: s.limit, State: s.state, Start: s.start, End: s.end, Session: s.session, Expires: s.visibleStop(), Stop: s.visibleStop(), Next: s.due(now), Recent: []reading{}}
 	if s.state == "invited" {
 		v.Expires = s.expires
-		if s.guided && s.policy == Policy {
+		if s.guided && s.policy == s.acceptedPolicy() {
 			v.State = "setup"
 			if s.locator != "" && now < s.pairUntil {
 				v.State = "pairing"

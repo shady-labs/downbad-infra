@@ -133,7 +133,7 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 				return fail(409, "The pilot changed or is unavailable. Refresh and try again.")
 			}
 			if errors.Is(err, community.ErrInput) {
-				return fail(400, "Check your confirmation and choose a stop time between 15 minutes and 24 hours from now.")
+				return fail(400, "Confirm the hosting terms and check the invitation settings.")
 			}
 			if err == nil && action != "" {
 				err = actor.audit(ctx, tx, "community "+action, "Delhi pilot", "")

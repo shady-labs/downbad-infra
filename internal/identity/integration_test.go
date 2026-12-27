@@ -504,6 +504,7 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 	request("", pilotPath, nil, 401)
 	request(userToken, pilotPath, nil, 403)
 	request(userToken, pilotPath, object{"action": "invite"}, 403)
+	request(userToken, pilotPath, object{"action": "promote", "confirmed": true}, 403)
 	request(ownerToken, pilotPath, object{}, 400)
 	request(ownerToken, pilotPath, object{"action": "invite", "confirmed": true, "revision": "stale"}, 409)
 	if result := parse(request(ownerToken, pilotPath, nil, 200)); result["revision"] == nil || result["invite"] != nil || result["session"] != nil {
@@ -530,6 +531,15 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		if err := admin.QueryRow(ctx, "SELECT count(*) FROM overline.admin_audit WHERE actor=$1 AND action LIKE 'community %' AND target='Delhi pilot' AND detail='' AND decision='allow'", owner).Scan(&n); err != nil || n != 3 {
 			t.Fatal("missing sanitized audit")
 		}
+		ongoing := parse(request(ownerToken, pilotPath, object{"action": "invite", "skipTrial": true, "confirmed": true, "revision": "empty"}, 200))
+		if ongoing["ongoing"] != true || ongoing["stop"] != float64(0) {
+			t.Fatal("skip trial not visible")
+		}
+		if err := admin.QueryRow(ctx, "SELECT count(*) FROM overline.admin_audit WHERE actor=$1 AND action='community invite ongoing' AND target='Delhi pilot' AND detail='' AND decision='allow'", owner).Scan(&n); err != nil || n != 1 {
+			t.Fatal("missing ongoing invite audit")
+		}
+		revoked = parse(request(ownerToken, pilotPath, object{"action": "revoke", "revision": ongoing["revision"]}, 200))
+		request(ownerToken, pilotPath, object{"action": "delete", "revision": revoked["revision"]}, 200)
 	})
 	overview := parse(request(ownerToken, "/admin/overview", nil, 200))
 	if overview["canManageAdmins"] != true || overview["handle"] != owner {

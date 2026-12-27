@@ -1,5 +1,13 @@
 # pninefive API handoff
 
+## Ongoing community probes · 27 Dec 2026
+
+[Community probes #132](https://github.com/shady-labs/downbad-interface/issues/132) · [Runbook](docs/community-pilot.md). A new link starts a 24-hour trial by default. Skip trial and later promotion require explicit ongoing consent before the signed mode proof can authorize a local Windows installation prompt. The invitation still expires in 15 minutes. Browser access ends 48 hours from issue. Existing guided and legacy trials retain their deadlines. Hourly maintenance clears ongoing readings older than 48 hours.
+
+Go vet, six CLI builds, installer checks, preview compilation and the full race suite with disposable TLS PostgreSQL, worker isolation and previous API rollback passed. An earlier run failed the existing report IP hint assertion. The full rerun passed unchanged on that path.
+
+Deploy additive migration 031 and verify the Go runtime and worker before promoting the signed probe-v0.3.0 and web changes. The coordinator owns permission, hosting limits, provider retention and real PC testing. No production invitation during release verification. Revoke before rollback and retain the migration. See the PR for release evidence.
+
 ## Technical rebrand · radar and service compatibility · 27 Dec 2026
 
 [Web #125](https://github.com/shady-labs/downbad-interface/issues/125) covers API #155–159. At baseline the pilot had three operational legacy series, no associated active alert rules or open incidents, and one 30-second schedule. Keep that job and the previous hostnames. The new direct API passed public HTTPS comparisons. Both probe aliases terminated TLS and rejected anonymous traffic. Signed observations still gate dispatch.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Default new probe invites to 24 hours. Admins can offer ongoing hosting at invitation or during a trial. Volunteers approve a separate grant before local installation. Keep ongoing readings for a rolling 48 hours.
+
 - Add independently verified apex radar series and exact regional aliases. Keep saved CLI sessions on the issuing origin from the first request. Match the verified alert sender display name.
 
 - Add audited community probe administration, single-use invitations, signed browser pairing and separate host and administrator pause controls.

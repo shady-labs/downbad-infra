@@ -21,7 +21,7 @@ func (p *Pilot) bind(ctx context.Context, req request) (response, error) {
 			return status(410), nil
 		}
 		if s.state != "invited" {
-			if s.device == req.Device && s.policy == Policy && (s.state == "active" || s.state == "paused") {
+			if s.device == req.Device && s.policy == s.acceptedPolicy() && (s.state == "active" || s.state == "paused") {
 				return response{200, struct{}{}, ""}, nil
 			}
 			return status(410), nil
@@ -29,7 +29,7 @@ func (p *Pilot) bind(ctx context.Context, req request) (response, error) {
 		if now >= s.expires || now+lifetime >= s.stop {
 			return status(410), nil
 		}
-		if s.session == "" || s.policy != Policy || s.locator == "" || now >= s.pairUntil || locator(req.Device, req.Nonce) != s.locator {
+		if s.session == "" || s.policy != s.acceptedPolicy() || s.locator == "" || now >= s.pairUntil || locator(req.Device, req.Nonce) != s.locator {
 			return status(204), nil
 		}
 		_, err := tx.Exec(ctx, "UPDATE overline.community_host SET device=$1,state='active',locator='',pair_until=0,revision=gen_random_uuid() WHERE slot", req.Device)
