@@ -16,6 +16,7 @@ import (
 var (
 	ErrPageNotFound = errors.New("status page not found")
 	statusPath      = regexp.MustCompile(`^/status/([a-z][a-z0-9-]{2,39})(/data)?/?$`)
+	badgePath       = regexp.MustCompile(`^/status/([a-z][a-z0-9-]{2,39})/badge/([A-Za-z0-9-]{1,64})\.svg$`)
 	heartbeatPath   = regexp.MustCompile(`^/heartbeat/([a-zA-Z0-9_-]{43})$`)
 )
 
@@ -23,6 +24,7 @@ type Store interface {
 	WorkerLastSeen(ctx context.Context) (*int64, error)
 	PublicStatus(ctx context.Context, slug string, now int64, compact bool) (Snapshot, error)
 	ReceiveHeartbeat(ctx context.Context, key string, now int64) (bool, error)
+	PublicBadge(ctx context.Context, slug, id string, now int64) (Badge, error)
 }
 
 type Snapshot struct {
@@ -90,6 +92,16 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		case "/health":
 			h.health(w, r)
+			return
+		}
+		if match := badgePath.FindStringSubmatch(path); match != nil {
+			now := h.now().UnixMilli()
+			badge, err := h.store.PublicBadge(r.Context(), match[1], match[2], now)
+			if err != nil {
+				h.respond(w, nil, err, "status badge")
+				return
+			}
+			writeBadge(w, badge, now)
 			return
 		}
 		if match := statusPath.FindStringSubmatch(path); match != nil {

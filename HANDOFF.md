@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Status badge · 27 Dec 2026
+
+[#67](https://github.com/shady-labs/downbad-infra/issues/67): `GET /status/{slug}/badge/{componentId}.svg` renders one published monitor or manual component as an accessible SVG with a `<title>` and `aria-label`. `internal/postgres/public.go` applies the status page visibility rule (page enabled, monitor published, same workspace). Missing or stale readings show `unknown`, a paused monitor shows `paused`. `Cache-Control` stays at or below 60 seconds and ends at the stale cutoff. Hidden, removed and cross-workspace IDs get the same uncached 404. Names are XML-escaped and shortened to 40 characters. The SVG carries no IDs or incident detail.
+
+Verification: `go vet`, the full race suite against a disposable loopback TLS PostgreSQL 15 database, the worker-only cycle and the preview build all passed locally. `TestBadge` covers states, cache bounds, escaping, truncation and malformed paths. `TestPublicBadgeVisibility` covers published, unpublished, cross-workspace, paused, renamed, removed and disabled-page cases. No migration, CLI, MCP or agent change. The web interface can add a copy-embed control later; the API is usable without it. After deployment, request a badge for a published pilot component and check the 404 for an unpublished one.
+
 ## Outage and recovery email details · 27 Dec 2026
 
 The email worker captures heartbeat gaps and approved HTTP failure details at alert time. Both message formats include UTC timestamps and a link to the affected server or monitor. Recovery emails include the observed duration. The regression cases cover queued payloads, HTML and plain text, and the exclusion of raw probe details. GitHub CI runs the disposable TLS PostgreSQL suite before pilot rollout. Verify the updated outage and recovery separately in the test inbox after deployment. The API rollout has no migration or agent upgrade.

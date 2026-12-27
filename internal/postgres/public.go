@@ -177,3 +177,27 @@ func observation(state string, checked *int64, cadence *int, now int64) string {
 		return "fresh"
 	}
 }
+
+// PublicBadge reads one component with the same visibility as the public status page.
+func (s *Store) PublicBadge(ctx context.Context, slug, id string, now int64) (badge publicapi.Badge, err error) {
+	err = s.snapshot(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
+			SELECT m.name,CASE WHEN m.paused THEN 'paused' ELSE m.state END,m.checked,m.period
+			FROM overline.monitors m JOIN overline.workspaces w ON w.slug=m.workspace
+			WHERE w.slug=$1 AND w.page_enabled AND m.published AND m.id=$2
+			UNION ALL
+			SELECT c.name,c.state,NULL,NULL
+			FROM overline.status_components c JOIN overline.workspaces w ON w.slug=c.workspace
+			WHERE w.slug=$1 AND w.page_enabled AND c.id=$2
+			LIMIT 1`, slug, id).Scan(&badge.Name, &badge.State, &badge.CheckedAt, &badge.IntervalSeconds)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return publicapi.ErrPageNotFound
+		}
+		if err != nil {
+			return err
+		}
+		badge.Freshness = observation(badge.State, badge.CheckedAt, badge.IntervalSeconds, now)
+		return nil
+	})
+	return badge, err
+}
