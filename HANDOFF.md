@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Delhi pilot · 27 Dec 2026
+
+[Contract and queue](docs/community-pilot.md) cover infra #162 and #163 under [web #132](https://github.com/shady-labs/downbad-interface/issues/132). Migration 029 starts closed. The production-only signing seed is provisioned. No invitations authorized. The coordinator owns baseline, retention, consent and cutoff before #164. See the PR for deployment evidence.
+
+Vet, preview build, race suite, disposable TLS PostgreSQL, previous API rehearsal and Chrome → Go → worker fixtures passed. An initial previous-version address hint test failed once and passed on a clean rerun without a code change. Independent review fixes are recorded in the operator guide. Verify production migration, closed status and heartbeat beyond 90 seconds before web rollout. Stop dispatch before rollback. Keep 029 intact.
+
 ## Passkey registration by domain · 27 Dec 2026
 
 [Sign-in follow-up #126](https://github.com/shady-labs/downbad-interface/issues/126). Creation options now omit verified credentials from the opposite hosted domain. Unknown keys remain in the duplicate check. No schema, login verification, quota or session changes.

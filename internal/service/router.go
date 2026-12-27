@@ -17,6 +17,7 @@ import (
 
 	"github.com/shady-labs/cockblock-api/internal/agents"
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
+	"github.com/shady-labs/cockblock-api/internal/community"
 	"github.com/shady-labs/cockblock-api/internal/features"
 	"github.com/shady-labs/cockblock-api/internal/identity"
 	"github.com/shady-labs/cockblock-api/internal/mcp"
@@ -90,10 +91,13 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 		return nil, err
 	}
 	receiverPath := "/internal/test-alert/" + receiver(secret)
+	pilot := community.New(pool)
 	radar := radarHandler(store.Radar)
 	routes := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.EscapedPath()
 		switch {
+		case strings.HasPrefix(path, community.Prefix):
+			pilot.ServeHTTP(w, r)
 		case path == "/hooks/deployments/github" || path == "/hooks/deployments/vercel":
 			features.ProviderHook(w, r, pool)
 		case path == "/v1/authorization/start" || path == "/v1/authorization/poll":
