@@ -101,6 +101,10 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
 		var ready bool
 		err := tx.QueryRow(ctx, `SELECT
    has_table_privilege('overline.runtime','UPDATE') AND
+   has_table_privilege('overline.community_gate','UPDATE') AND
+   has_table_privilege('overline.community_host','DELETE') AND
+   has_table_privilege('overline.community_jobs','INSERT') AND
+   NOT has_table_privilege('overline.community_gate','DELETE,INSERT') AND
    has_table_privilege('overline.monitors','INSERT') AND
    has_table_privilege('overline.servers','UPDATE') AND
    NOT EXISTS (

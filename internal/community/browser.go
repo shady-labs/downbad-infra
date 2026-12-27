@@ -1,0 +1,209 @@
+package community
+
+import (
+	"context"
+	"crypto/subtle"
+	"github.com/jackc/pgx/v5"
+	"net/http"
+)
+
+type consent struct {
+	Invite  string `json:"invite"`
+	Device  string `json:"device"`
+	Policy  string `json:"policy"`
+	Consent bool   `json:"consent"`
+	Session string `json:"session"`
+	Start   *int   `json:"start"`
+	End     *int   `json:"end"`
+}
+type reading struct {
+	At     int64  `json:"at"`
+	Status int    `json:"status"`
+	First  int    `json:"firstMs"`
+	Total  int    `json:"totalMs"`
+	Error  string `json:"error"`
+}
+type view struct {
+	State       string    `json:"state"`
+	Session     string    `json:"session"`
+	Start       int       `json:"start"`
+	End         int       `json:"end"`
+	Expires     int64     `json:"expires"`
+	Stop        int64     `json:"stop"`
+	LastSuccess int64     `json:"lastSuccess"`
+	LastAttempt int64     `json:"lastAttempt"`
+	Next        int64     `json:"next"`
+	Recent      []reading `json:"recent"`
+}
+
+func endSession(state string) response {
+	return response{200, view{State: state, Recent: []reading{}}, "-"}
+}
+
+func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, data []byte) (response, error) {
+	var req consent
+	if !strict(data, &req) {
+		return status(400), nil
+	}
+	cookies := r.CookiesNamed(cookie)
+	if action == "redeem" {
+		if _, ok := decode(req.Invite, 32); !ok {
+			return status(403), nil
+		}
+	} else if len(cookies) != 1 {
+		if action != "status" || len(cookies) > 1 {
+			return status(401), nil
+		}
+		if len(p.key) == 0 {
+			return status(404), nil
+		}
+		var enabled bool
+		err := p.pool.QueryRow(ctx, "SELECT enabled FROM overline.community_gate WHERE slot").Scan(&enabled)
+		if !enabled {
+			return status(404), err
+		}
+		return status(401), err
+	}
+	return p.locked(ctx, func(tx pgx.Tx, s *slot, now int64) (response, error) {
+		if action == "redeem" {
+			if !s.enabled || len(p.key) == 0 {
+				return status(404), nil
+			}
+			if s.state != "invited" || now >= s.expires || now >= s.stop {
+				return status(403), nil
+			}
+			sid, raw := token(16), token(32)
+			tag, err := tx.Exec(ctx, "UPDATE overline.community_host SET invite_hash=NULL,session_hash=$1,session_id=$2 WHERE invite_hash=$3", digest(raw), sid, digest(req.Invite))
+			if err != nil || tag.RowsAffected() != 1 {
+				return status(403), err
+			}
+			s.session = sid
+			return response{200, s.info(now), raw}, nil
+		}
+		if s.session == "" || now >= s.stop+86400 {
+			return status(401), nil
+		}
+		var valid bool
+		if err := tx.QueryRow(ctx, "SELECT session_hash=$1 FROM overline.community_host WHERE slot", digest(cookies[0].Value)).Scan(&valid); err != nil {
+			return response{}, err
+		}
+		if !valid {
+			return status(401), nil
+		}
+		if action != "status" && subtle.ConstantTimeCompare([]byte(req.Session), []byte(s.session)) != 1 {
+			return status(403), nil
+		}
+		if action == "logout" {
+			_, err := tx.Exec(ctx, "UPDATE overline.community_host SET session_hash=NULL,session_id='' WHERE slot")
+			return endSession("signed_out"), err
+		}
+		if action == "delete" || action == "deny" && s.state == "invited" {
+			if err := erase(ctx, tx); err != nil {
+				return response{}, err
+			}
+			if action == "deny" {
+				return endSession("denied"), nil
+			}
+			return endSession("deleted"), nil
+		}
+		if s.state == "invited" && now >= s.expires {
+			return status(403), nil
+		}
+		if len(p.key) == 0 && action != "revoke" {
+			return status(503), nil
+		}
+		if !s.enabled || now >= s.stop {
+			s.state = "revoked"
+		}
+		if action != "status" {
+			switch action {
+			case "approve":
+				if s.state != "invited" || req.Device != s.device || !req.Consent || req.Policy != Policy || now+lifetime >= s.stop {
+					return status(403), nil
+				}
+				s.state = "active"
+				if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET approved_at=$1,policy=$2 WHERE slot", now, Policy); err != nil {
+					return response{}, err
+				}
+			case "pause":
+				if s.state != "active" {
+					return status(409), nil
+				}
+				s.state = "paused"
+			case "resume":
+				if s.state != "paused" {
+					return status(409), nil
+				}
+				s.state = "active"
+			case "schedule":
+				if s.state != "active" && s.state != "paused" {
+					return status(409), nil
+				}
+				if req.Start == nil || req.End == nil || *req.Start < 0 || *req.End > 24 || *req.Start >= *req.End {
+					return status(400), nil
+				}
+				s.start, s.end = *req.Start, *req.End
+			case "revoke":
+				s.state = "revoked"
+				if _, err := tx.Exec(ctx, "UPDATE overline.community_gate SET enabled=false WHERE slot"); err != nil {
+					return response{}, err
+				}
+			default:
+				return status(404), nil
+			}
+			if err := cancelOpen(ctx, tx); err != nil {
+				return response{}, err
+			}
+			if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET state=$1,start_hour=$2,end_hour=$3 WHERE slot", s.state, s.start, s.end); err != nil {
+				return response{}, err
+			}
+		}
+		v := s.info(now)
+		rows, err := tx.Query(ctx, "SELECT measured,status,first_ms,total_ms,category FROM overline.community_jobs WHERE measured IS NOT NULL ORDER BY issued DESC")
+		if err != nil {
+			return response{}, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var d reading
+			if err = rows.Scan(&d.At, &d.Status, &d.First, &d.Total, &d.Error); err != nil {
+				return response{}, err
+			}
+			if len(v.Recent) < 6 {
+				v.Recent = append(v.Recent, d)
+			}
+			if v.LastAttempt == 0 {
+				v.LastAttempt = d.At
+			}
+			if d.Status == 200 && v.LastSuccess == 0 {
+				v.LastSuccess = d.At
+			}
+		}
+		if s.state == "active" {
+			v.State = "waiting"
+			if v.LastAttempt > 0 {
+				v.State = "fresh"
+				if now-v.LastAttempt > 600 {
+					v.State = "stale"
+				}
+			} else if s.next > 0 && s.next <= now && s.lastPoll > 0 {
+				v.State = "stale"
+			}
+		}
+		return response{200, v, ""}, rows.Err()
+	})
+}
+func (s *slot) info(now int64) view {
+	v := view{State: s.state, Start: s.start, End: s.end, Session: s.session, Expires: s.stop, Stop: s.stop, Next: s.due(now), Recent: []reading{}}
+	if s.state == "invited" {
+		v.Expires = s.expires
+	}
+	return v
+}
+func erase(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, "UPDATE overline.community_gate SET enabled=false WHERE slot"); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, "DELETE FROM overline.community_host WHERE slot")
+	return err
+}

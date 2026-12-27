@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/shady-labs/cockblock-api/internal/community"
 	"github.com/shady-labs/cockblock-api/internal/emaildelivery"
 	"github.com/shady-labs/cockblock-api/internal/network"
 	"github.com/shady-labs/cockblock-api/internal/outbox"
@@ -229,6 +230,11 @@ func (w *Worker) cycle(ctx context.Context) error {
  WHERE report_ip_at<$1`, now.Add(-90*time.Second).UnixMilli()); err != nil {
 			return err
 		}
+		cleanup, cancel := context.WithTimeout(ctx, time.Second)
+		if err := community.New(w.pool).Sweep(cleanup); err != nil {
+			slog.Warn("Community cleanup deferred")
+		}
+		cancel()
 		w.pruneAt = now.Add(time.Hour)
 	}
 	if !now.Before(w.seenAt) {

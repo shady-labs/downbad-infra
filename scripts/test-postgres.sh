@@ -55,6 +55,8 @@ go test -race -count=1 -p 1 ./...
   sed -n '/^GRANT USAGE ON SCHEMA overline TO overline_runtime;/,/^\$permissions\$;/p' supabase/pilot.sql
   cat <<'SQL'
 DO $$ BEGIN
+ IF has_table_privilege('overline_runtime','overline.community_gate','INSERT,DELETE') OR has_table_privilege('overline_runtime','overline.community_jobs','DELETE')
+ THEN RAISE EXCEPTION 'pilot bootstrap expanded community permissions'; END IF;
  IF has_table_privilege('overline_runtime','overline.security_observations','UPDATE,DELETE')
  THEN RAISE EXCEPTION 'pilot bootstrap expanded observation permissions'; END IF;
  IF has_table_privilege('overline_runtime','overline.security_assets','DELETE')

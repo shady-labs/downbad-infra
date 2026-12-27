@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a closed, invite-only Delhi pilot with isolated signed measurements, participant controls and an operator stop switch.
+
 - Keep verified old-domain credentials out of the new domain’s passkey duplicate check. Existing keys still work and count toward the account limit.
 
 - Report passkey migration and the latest old-key sign-in per account in the admin overview. Migration 028 preserves existing credentials and sessions.
