@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Serve an embeddable status badge at `/status/{slug}/badge/{componentId}.svg` for published monitors and manual components ([#67](https://github.com/shady-labs/downbad-infra/issues/67)). Stale or missing readings show `unknown`, caching never outlasts the stale cutoff and private, removed or cross-workspace components return 404. No migration.
+
 - Include heartbeat gaps, HTTP failure details, UTC timestamps, observed recovery duration and links to the affected resource in outage and recovery emails.
 
 - Add regression coverage for stopping alerts after the worker claims a batch but before it hands messages to the email provider.

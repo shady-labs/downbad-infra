@@ -134,7 +134,7 @@ See [AGENTS.md](AGENTS.md) for Go package ownership, native agents, fixture safe
 
 ## Observability
 
-Monitor details accept `GET /v1/monitors/{id}/analytics?range=24h` with 1h, 6h, 24h, 7d, 30d or 90d. Aggregates include counts, mean, minimum, maximum, discrete P95 and P99 plus sparse response buckets. Only completed checks count. Percentiles ignore missing latency. Live uses the existing checks endpoint. Public status snapshots expose availability counts only for published monitors. Use `/status/{slug}/data?history=1` to request the full snapshot.
+Monitor details accept `GET /v1/monitors/{id}/analytics?range=24h` with 1h, 6h, 24h, 7d, 30d or 90d. Aggregates include counts, mean, minimum, maximum, discrete P95 and P99 plus sparse response buckets. Only completed checks count. Percentiles ignore missing latency. Live uses the existing checks endpoint. Public status snapshots expose availability counts only for published monitors. Use `/status/{slug}/data?history=1` to request the full snapshot. Embed one component in a README with `![API status](https://overline-pilot.vercel.app/status/{slug}/badge/{componentId}.svg)` using the component ID from the snapshot. Renaming keeps the URL; caching never outlasts the stale cutoff.
 
 `GET /v1/servers/{id}/history?range=1h` accepts 1m, 5m, 10m, 15m, 1h, 6h, 24h, 7d, 30d and 90d. The server returns UTC-aligned slots including the current partial interval. Sums and peaks are ordered CPU %, memory %, disk %, inbound kB/s and outbound kB/s. Divide sums by count for averages. Server removal cascades to history.
 
@@ -257,6 +257,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 | `GET, POST /v1/status-page/components` | List manual components and published monitors, or add a manual component |
 | `PATCH, DELETE /v1/status-page/components/{id}` | Edit or remove a manual component |
 | `GET /status/{slug}` and `GET /status/{slug}/data` | Read the published snapshot with daily samples or the compact JSON feed |
+| `GET /status/{slug}/badge/{componentId}.svg` | Embed an accessible SVG badge for one published monitor or manual component. Shows `unknown` once readings are missing or stale; hidden, removed and cross-workspace components return 404 |
 
 To post a manual incident for the public page, send `title`, `impact`, `state`, `message`, and `published: true`. Optionally send `componentId` for a manual component or `monitorId` for a published monitor. The page must also be enabled for visitors to see it.
 
