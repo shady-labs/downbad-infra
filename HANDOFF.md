@@ -8,9 +8,15 @@ Go 1.27.5 module verification, vet, preview build, six CLI builds and shell inst
 
 ## Service verification · 27 Dec 2026
 
-[Technical rebrand](https://github.com/shady-labs/downbad-interface/issues/125) · [Probe verification](https://github.com/shady-labs/downbad-infra/issues/157). CLI v1.1.5 matched both live installers on all four routes after #171. The web upstream uses api.pninefive.xyz. Both regional aliases produced signed samples. One 30-second scheduler remains. Production mail verification, test, simulated outage, recovery and opt-out passed. The mail owner still needs to confirm reply handling. Keep the old routes and sender available for independent rollback.
+[Technical rebrand](https://github.com/shady-labs/downbad-interface/issues/125) · [Probe verification](https://github.com/shady-labs/downbad-infra/issues/157). CLI v1.1.5 matched both live installers on all four routes after #171. The web upstream uses api.pninefive.xyz. Both regional aliases produced signed samples. One 30-second scheduler remains. Production mail verification, test, simulated outage, recovery and opt-out passed. The sender is outbound only. Inbound mail is deferred. Keep the old routes and sender available for independent rollback.
 
 On macOS a bare mktemp can put a probe build outside the test directory. Use an explicit staging template. Recheck both builds with TestIsolatedProbePackages and keep the signed live probes unchanged. No service or database migration is needed for this packaging fix. See [integration notes](https://github.com/shady-labs/downbad-interface/issues/127).
+
+## Outbound alerts · 27 Dec 2026
+
+[Email #158](https://github.com/shady-labs/downbad-infra/issues/158) · All six email types include “This inbox isn’t monitored.” in HTML and plain text. The owner deferred inbound mail. See [reply handling](docs/email-alerts.md#replies) before offering support by email. Preserve verification links and workspace opt-outs. No DNS, Brevo, recipient or scheduler changes.
+
+TestEmailLayouts passed for all six formats in HTML and plain text. The release owner should verify the deployed master revision and worker heartbeat before announcing the footer. Vercel previously hit its daily limit. A merge alone does not confirm deployment.
 
 ## Ongoing community probes · 27 Dec 2026
 

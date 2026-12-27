@@ -6,6 +6,8 @@
 
 - Keep both regional build directories inside the requested temporary directory on macOS and Linux.
 
+- Add “This inbox isn’t monitored.” to verification, test, outage and recovery emails in HTML and plain text.
+
 - Default new probe invites to 24 hours. Admins can offer ongoing hosting at invitation or during a trial. Volunteers approve a separate grant before local installation. Keep ongoing readings for a rolling 48 hours and expire the browser session separately.
 
 - Promote signed CLI v1.1.5 and test both standalone regional builds with the shared radar dependency.

@@ -4,7 +4,13 @@
 
 The production From address is **pninefive Alerts** (`alerts@pninefive.xyz`). Keep the previous verified sender available for rollback. Use only the records Brevo issues for this domain. Preserve existing mail routing and DMARC policy. Never add a second SPF or DMARC policy. Verification in Brevo, acceptance by its API and arrival in the inbox are three separate checks.
 
-The operator must use a consenting test alias. Queue one verification through the normal worker, require the recipient to confirm it, then test an isolated notification, outage and recovery. Inspect the receiving provider’s original message. Record the visible From, SPF result for the envelope sender, DKIM signing domain, DMARC alignment and delivery delay without copying headers, addresses or tokens. Check the reply route independently. Confirm the workspace opt-out and remove only test fixtures. Keep quotas and existing consent intact. If mail fails, restore the previous production sender and redeploy. Avoid replaying accepted messages.
+The operator must use a consenting test alias. Queue one verification through the normal worker, require the recipient to confirm it, then test an isolated notification, outage and recovery. Inspect the receiving provider’s original message. Record the visible From, SPF result for the envelope sender, DKIM signing domain, DMARC alignment and delivery delay without copying headers, addresses or tokens. Confirm the footer says “This inbox isn’t monitored.” in HTML and plain text. Confirm the workspace opt-out and remove only test fixtures. Keep quotas and existing consent intact. If mail fails, restore the previous production sender and redeploy. Avoid replaying accepted messages.
+
+## Replies
+
+`alerts@pninefive.xyz` is outbound only. Manage notifications in Alerts or use **Stop alerts from this workspace** in a notification. Verification emails contain only the review link.
+
+Inbound mail is deferred. Before inviting replies, assign a support owner, configure a monitored mailbox and test a real reply end to end. Keep the notice until that works.
 
 ## Pilot setup
 

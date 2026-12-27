@@ -64,6 +64,8 @@ The Go sender embeds the [alert template](internal/emaildelivery/alert.html). Br
 
 ## Sprint 4.10 · Email alerts
 
+`alerts@pninefive.xyz` sends notifications only. Replies aren’t monitored. Manage rules in Alerts or choose **Stop alerts from this workspace** in a notification. See [email delivery](docs/email-alerts.md#replies).
+
 Outage emails include the detection time and any available failure details, such as the last agent heartbeat, an HTTP status code or a check timeout. Recovery emails include the detection time, recovery time and observed duration when available. Links open the affected monitor or server in the signed-in dashboard.
 
 For delivery QA, track the exact delivery ID. **Accepted** means the provider took the message. Confirm receipt separately with the recipient. To test a stop during dispatch, run `bash scripts/test-postgres.sh` with Docker. The disposable test claims two jobs, stops one subscription and checks that only the other address reaches the fake provider. No real mail is sent by this suite.

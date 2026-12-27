@@ -112,9 +112,9 @@ func label(input string) string {
 }
 
 type content struct {
-	Title, Body, CTA, Link, Time              string
-	Origin, Workspace, Expiry, Note, StopLink string
-	Details                                   []string
+	Title, Body, CTA, Link, Time                      string
+	Origin, Workspace, Expiry, Note, StopLink, Footer string
+	Details                                           []string
 }
 
 //go:embed alert.html
@@ -133,7 +133,7 @@ func (c content) plainText() string {
 	if c.Note != "" {
 		lines = append(lines, "", c.Note)
 	}
-	lines = append(lines, "", c.Workspace+" · "+c.Time, "", c.CTA, c.Link)
+	lines = append(lines, "", c.Workspace+" · "+c.Time, c.Footer, "", c.CTA, c.Link)
 	if c.StopLink != "" {
 		lines = append(lines, "", "Stop alerts from this workspace", c.StopLink)
 	}
@@ -148,7 +148,8 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 	created := time.UnixMilli(d.created).UTC()
 	c := content{
 		Origin: s.origin, Workspace: label(workspace), Time: created.Format("02 Jan 2006 15:04 UTC"),
-		CTA: "Manage alerts", Link: s.origin + "/app#alerts",
+		Footer: "This inbox isn’t monitored.",
+		CTA:    "Manage alerts", Link: s.origin + "/app#alerts",
 	}
 	switch d.event {
 	case "verify":
