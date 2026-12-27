@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/go-webauthn/webauthn/webauthn"
 )
 
 func TestOriginAndCookiePolicy(t *testing.T) {
@@ -99,5 +101,45 @@ func TestRelatedOriginIsExactAndPilotOnly(t *testing.T) {
 				t.Errorf("%s %v: %d", host, headers, w.Code)
 			}
 		}
+	}
+}
+
+func TestPromptBindingAcrossRollout(t *testing.T) {
+	native, err := passkeyServer("pninefive.xyz", "https://pninefive.xyz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	related, err := passkeyServer("overline-pilot.vercel.app", "https://pninefive.xyz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := passkeyServer("overline-pilot.vercel.app", "https://overline-pilot.vercel.app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site := handler{origin: "https://pninefive.xyz", web: native, original: original, related: related}
+	pilot := handler{origin: "https://overline-pilot.vercel.app", web: original}
+	for _, tc := range []struct {
+		name    string
+		binding loginBinding
+		want    *webauthn.WebAuthn
+	}{
+		{"old registration", loginBinding{}, related},
+		{"old sign-in", loginBinding{Issuer: site.origin}, related},
+		{"old window", loginBinding{Issuer: site.origin, Window: true}, original},
+		{"native", site.binding(native), native},
+		{"related", site.binding(related), related},
+		{"window", site.binding(original), original},
+		{"wrong RP", loginBinding{Issuer: site.origin, RP: "example.com"}, nil},
+		{"other issuer", pilot.binding(original), nil},
+		{"native in window", loginBinding{Issuer: site.origin, RP: native.Config.RPID, Window: true}, nil},
+	} {
+		got, err := site.verifier(tc.binding)
+		if got != tc.want || (err != nil) != (tc.want == nil) {
+			t.Errorf("unexpected verifier for %s", tc.name)
+		}
+	}
+	if _, err := pilot.verifier(site.binding(native)); err == nil {
+		t.Fatal("pilot accepted native binding")
 	}
 }

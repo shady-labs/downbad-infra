@@ -109,7 +109,10 @@ func (h *handler) registrationOptions(w http.ResponseWriter, r *http.Request, da
 	if err != nil {
 		return err
 	}
-	return h.issueChallenge(w, r, "register", session.Challenge, creation.Response, user)
+	return h.issueChallenge(w, r, "register", session.Challenge, creation.Response, struct {
+		account
+		loginBinding
+	}{user, h.binding(h.web)})
 }
 
 // The issuing site owns the challenge cookie and session. Only a dedicated
@@ -117,14 +120,41 @@ func (h *handler) registrationOptions(w http.ResponseWriter, r *http.Request, da
 type loginBinding struct {
 	Issuer string `json:"issuer"`
 	Window bool   `json:"window"`
+	RP     string `json:"rp"`
 }
 
-func (h *handler) loginOptions(w http.ResponseWriter, r *http.Request, window bool) error {
-	login, session, err := h.web.BeginDiscoverableLogin()
+func (h *handler) binding(prompt *webauthn.WebAuthn) loginBinding {
+	return loginBinding{Issuer: h.origin, Window: prompt == h.original, RP: prompt.Config.RPID}
+}
+
+// Select exactly one verifier from server-stored state. Never select an RP
+// from the submitted credential. Challenges issued before rollout have no RP.
+func (h *handler) verifier(b loginBinding) (*webauthn.WebAuthn, error) {
+	expired := fail(400, "This passkey request expired. Start again.")
+	if b.Issuer != h.origin && (b.Issuer != "" || b.Window || b.RP != "") {
+		return nil, expired
+	}
+	if b.Window {
+		if h.original == nil || (b.RP != "" && b.RP != h.original.Config.RPID) {
+			return nil, expired
+		}
+		return h.original, nil
+	}
+	if h.related != nil && (b.RP == "" || b.RP == h.related.Config.RPID) {
+		return h.related, nil
+	}
+	if b.RP != "" && b.RP != h.web.Config.RPID {
+		return nil, expired
+	}
+	return h.web, nil
+}
+
+func (h *handler) loginOptions(w http.ResponseWriter, r *http.Request, prompt *webauthn.WebAuthn) error {
+	login, session, err := prompt.BeginDiscoverableLogin()
 	if err != nil {
 		return err
 	}
-	return h.issueChallenge(w, r, "login", session.Challenge, login.Response, loginBinding{Issuer: h.origin, Window: window})
+	return h.issueChallenge(w, r, "login", session.Challenge, login.Response, h.binding(prompt))
 }
 
 func (h *handler) issueChallenge(w http.ResponseWriter, r *http.Request, kind, challenge string, options, user any) error {
@@ -189,6 +219,10 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request, data []byte, ki
 	if err != nil {
 		return err
 	}
+	prompt, err := h.verifier(state.loginBinding)
+	if err != nil {
+		return err
+	}
 	token := opaque()
 	status := 200
 	if kind == "register" {
@@ -199,11 +233,11 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request, data []byte, ki
 			return invalid
 		}
 		session := webauthn.SessionData{Challenge: challenge, UserID: user.WebAuthnID(), UserVerification: protocol.VerificationRequired,
-			RelyingPartyID: h.web.Config.RPID, CredParams: algorithms(),
+			RelyingPartyID: prompt.Config.RPID, CredParams: algorithms(),
 			// Reconstruct only the extension requested by issue for primary registration.
 			Extensions: protocol.AuthenticationExtensions{CredProps: true}.Session(),
 		}
-		cred, err := h.web.CreateCredential(user, session, parsed)
+		cred, err := prompt.CreateCredential(user, session, parsed)
 		if err != nil || !bytes.Equal(cred.ID, parsed.RawID) || base64.RawURLEncoding.EncodeToString(cred.ID) != parsed.ID {
 			return invalid
 		}
@@ -212,22 +246,20 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request, data []byte, ki
 		}
 		status = 201
 	} else {
-		// Pre-deploy challenges have no issuer. They may only use direct login.
-		if state.Issuer != h.origin && (state.Issuer != "" || state.Window) {
-			return expired
-		}
 		verifier := *h
-		if state.Window {
-			if h.original == nil {
-				return expired
-			}
-			verifier.web = h.original
-		}
+		verifier.web = prompt
 		if err = verifier.authenticate(ctx, data, challenge, prior, token); err != nil {
 			return err
 		}
 	}
 	h.setCookie(w, h.sessionName, token, sessionLife)
+	// A fresh verified legacy login is already a user-verification proof.
+	// An optional upgrade must never prevent a successful login.
+	if kind == "login" && prompt != h.web {
+		if err := h.offerUpgrade(w, r, token); err == nil {
+			return nil
+		}
+	}
 	h.setCookie(w, h.challengeName, "", 0)
 	apihttp.DashboardJSON(w, status, object{"ok": true})
 	return nil

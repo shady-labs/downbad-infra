@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Default to native pninefive.xyz credentials. Keep the original sign-in methods and offer optional session-bound enrollment after verified old-key sign-in. Keep legacy credentials valid after enrollment.
+
 - Add workspace [asset inventory and check freshness](docs/security-inventory.md) with independent read and write permissions and the CLI commands `assets record` and `assets list`. An inventory with no applicable enabled checks has no coverage score.
 
 - Support an optional original-domain passkey prompt for returning users on pninefive.xyz. Bind verification to the issuing site and the selected prompt origin.
