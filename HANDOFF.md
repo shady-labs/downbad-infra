@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Workspace validation · 27 Dec 2026
+
+The production API at [#136](https://github.com/shady-labs/downbad-infra/pull/136) served both verified CLI v1.1.3 scripts. Worker and API health passed after rollout. The independent web follow-up covers enrollment wording and narrow layouts.
+
+Recipient QA covers preview, replay, retry and stop in disposable PostgreSQL. The new test in `internal/service/email_test.go` also checks that a stop between claim and dispatch excludes only that recipient. One pilot verification reached provider acceptance on the first attempt. Keep personal delivery evidence out of the repo. No new migration, runtime change or binary release. Check the validation PR for CI and production results. After merge, confirm worker health past 90 seconds.
+
 ## CLI v1.1.3 installer promotion · 27 Dec 2026
 
 [Master CI](https://github.com/shady-labs/downbad-infra/actions/runs/52033133121) passed on c841ab0. The [release workflow](https://github.com/shady-labs/downbad-infra/actions/runs/52033511976) published [v1.1.3](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.3). Verified the tag and attested manifest against that SHA, checked all six binaries against independent builds and ran the macOS ARM64 version command.
