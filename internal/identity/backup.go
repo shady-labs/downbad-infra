@@ -89,35 +89,62 @@ func (h *handler) passkeyFlow(w http.ResponseWriter, r *http.Request, token, ste
 		}
 		return h.issueChallenge(w, r, "backup_proof", sd.Challenge, opts.Response, binding)
 	}
-	rows, err := h.pool.Query(ctx, `SELECT p.id,coalesce(p.created,u.created),p.display_id::text,p.label,p.last_used FROM overline.app_passkeys p JOIN overline.app_users u ON u.id=p.user_id WHERE p.user_id=$1 ORDER BY 2`, user.ID)
-	if err != nil {
-		return err
-	}
-	var exclude []protocol.CredentialDescriptor
-	keys, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (object, error) {
-		var id, display, label string
-		var last *int64
-		var at int64
-		if e := row.Scan(&id, &at, &display, &label, &last); e != nil {
-			return nil, e
-		}
-		raw, e := base64.RawURLEncoding.DecodeString(id)
-		exclude = append(exclude, protocol.CredentialDescriptor{Type: protocol.PublicKeyCredentialType, CredentialID: raw})
-		item := object{"createdAt": at, "id": display, "label": label}
-		if last != nil {
-			item["lastUsed"] = *last
-		}
-		return item, e
-	})
-	if err != nil {
-		return err
-	}
 	if step == "list" {
+		rows, err := h.pool.Query(ctx, `SELECT coalesce(p.created,u.created),p.display_id::text,p.label,p.last_used FROM overline.app_passkeys p JOIN overline.app_users u ON u.id=p.user_id WHERE p.user_id=$1 ORDER BY 1`, user.ID)
+		if err != nil {
+			return err
+		}
+
+		keys, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (object, error) {
+			var display, label string
+			var last *int64
+			var at int64
+			if e := row.Scan(&at, &display, &label, &last); e != nil {
+				return nil, e
+			}
+			item := object{"createdAt": at, "id": display, "label": label}
+			if last != nil {
+				item["lastUsed"] = *last
+			}
+			return item, nil
+		})
+		if err != nil {
+			return err
+		}
 		apihttp.DashboardJSON(w, 200, object{"passkeys": keys})
 		return nil
 	}
 	beginCreate := func() error {
-		if len(keys) >= 8 {
+		// Read after the proof so even a previously unclassified key has its
+		// verified scope. The account limit still counts keys from both sites.
+		rows, err := h.pool.Query(ctx, "SELECT id,coalesce(rp_scope,'') FROM overline.app_passkeys WHERE user_id=$1", user.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		target := passkeyScope(h.web)
+		var exclude []protocol.CredentialDescriptor
+		count := 0
+		for rows.Next() {
+			count++
+			var id, scope string
+			if err := rows.Scan(&id, &scope); err != nil {
+				return err
+			}
+			// Keep unknown and self-hosted credentials in the duplicate check.
+			if (target == "native" && scope == "legacy") || (target == "legacy" && scope == "native") {
+				continue
+			}
+			raw, err := base64.RawURLEncoding.DecodeString(id)
+			if err != nil {
+				return err
+			}
+			exclude = append(exclude, protocol.CredentialDescriptor{Type: protocol.PublicKeyCredentialType, CredentialID: raw})
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if count >= 8 {
 			return fail(409, "Eight passkeys already saved.")
 		}
 		opts, sd, err := h.web.BeginRegistration(user, webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired), webauthn.WithCredentialParameters(algorithms()), webauthn.WithExclusions(exclude))

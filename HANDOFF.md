@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Passkey registration by domain · 27 Dec 2026
+
+[Sign-in follow-up #126](https://github.com/shady-labs/downbad-interface/issues/126). Creation options now omit verified credentials from the opposite hosted domain. Unknown keys remain in the duplicate check. No schema, login verification, quota or session changes.
+
+Go vet, race tests, preview build, CLI checks and disposable TLS PostgreSQL passed, including first save, backup proof, mixed and unclassified keys. Local Chrome with a virtual authenticator covered the retry and direct login. At handoff, CI and deployment are pending. Release owner should verify API first, then web. A physical Apple Passwords save and subsequent direct login are still needed to confirm the reported Mac case. Keep both domains available.
+
 ## Passkey migration evidence · 27 Dec 2026
 
 Part of [interface #126](https://github.com/shady-labs/downbad-interface/issues/126). API first, then the Users view. The production build applies additive migration 028. Existing credentials start unknown. A verified sign-in with a pninefive.xyz key marks the account migrated. Saving or proving a backup alone does not. Keep both domains working.

@@ -280,6 +280,9 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 				if (parse(verified)["upgrade"] != nil) != legacy {
 					t.Fatal("unexpected upgrade prompt")
 				}
+				if legacy && parse(verified)["upgrade"].(object)["excludeCredentials"] != nil {
+					t.Fatal("first native save included an old-domain credential")
+				}
 				loginToken := verified.Result().Cookies()[0].Value
 				workspace := parse(request(loginToken, "/app/auth/session", nil, 200))["workspace"].(object)
 				if workspace["slug"] != slug {
@@ -321,6 +324,8 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		if legacy {
 			oldLogin = checkMigration("pending", false, true)
 		}
+		// A backup proof can classify a previously unknown key.
+		exec("UPDATE overline.app_passkeys SET rp_scope=NULL WHERE id=$1", encode(id))
 		verifiedProof := assertion(parse(proof), 2)
 		origin = brand.Public
 		reg := request(token, backup+"register", verifiedProof, 200, proof.Result().Cookies()[0])
@@ -331,8 +336,12 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		}
 		initialKey, initialID, initialRP := key, bytes.Clone(id), rp
 		rp = sha256.Sum256([]byte("pninefive.xyz"))
-		if options["authenticatorSelection"].(object)["userVerification"] != "required" || len(options["excludeCredentials"].([]any)) != 1 {
-			t.Fatal("missing exclusion")
+		if options["authenticatorSelection"].(object)["userVerification"] != "required" {
+			t.Fatal("verification required")
+		}
+		excluded, _ := options["excludeCredentials"].([]any)
+		if legacy && len(excluded) != 0 || !legacy && (len(excluded) != 1 || excluded[0].(object)["id"] != encode(id)) {
+			t.Fatal("wrong backup exclusions")
 		}
 		key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		if err != nil {
@@ -377,6 +386,7 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		checkMigration("migrated", true, legacy)
 		// Reuse the original credential after adding and using a native backup.
 		if legacy {
+			nativeID := encode(id)
 			key, id, rp = initialKey, initialID, initialRP
 			// An original-site assertion finishes only a window challenge issued
 			// and redeemed by pninefive. It must not broaden normal sign-in.
@@ -403,6 +413,10 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 				result := request("", verify, proof, tc.status, cookie)
 				if tc.status == 200 {
 					offer := parse(result)["upgrade"].(object)
+					excluded, _ := offer["excludeCredentials"].([]any)
+					if len(excluded) != 1 || excluded[0].(object)["id"] != nativeID {
+						t.Fatal("mixed account should exclude only its native key")
+					}
 					if offer["rp"].(object)["id"] != "pninefive.xyz" || offer["user"].(object)["id"] != user {
 						t.Fatal("upgrade changed the RP or user")
 					}
@@ -421,9 +435,22 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 				origin = brand.Public
 				request("", verify, proof, 400, cookie)
 			}
+			// An unclassified credential might belong to the new site.
+			exec("UPDATE overline.app_passkeys SET rp_scope=NULL WHERE id=$1", nativeID)
+			origin = brand.Public
+			again := request("", win, object{}, 200)
+			origin = brand.Pilot
+			oldProof := assertion(parse(again), 4)
+			origin = brand.Public
+			retry := parse(request("", verify, oldProof, 200, again.Result().Cookies()[0]))
+			unknown, _ := retry["upgrade"].(object)["excludeCredentials"].([]any)
+			if len(unknown) != 1 || unknown[0].(object)["id"] != nativeID {
+				t.Fatal("unclassified passkey missing from exclusions")
+			}
+			exec("UPDATE overline.app_passkeys SET rp_scope='native' WHERE id=$1", nativeID)
 			origin = brand.Pilot
 			original := request("", "/app/auth/login/options", object{}, 200)
-			request("", verify, assertion(parse(original), 4), 200, original.Result().Cookies()[0])
+			request("", verify, assertion(parse(original), 5), 200, original.Result().Cookies()[0])
 			if checkMigration("migrated", true, true) == oldLogin {
 				t.Fatal("missing latest original-site sign-in")
 			}

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep verified old-domain credentials out of the new domain’s passkey duplicate check. Existing keys still work and count toward the account limit.
+
 - Report passkey migration and the latest old-key sign-in per account in the admin overview. Migration 028 preserves existing credentials and sessions.
 
 - Add [versioned security observations](docs/security-observations.md) with asset-bound writes, independent history access and stable receipts. Inventory coverage now accounts for late results, expired evidence and disconnected sources.
