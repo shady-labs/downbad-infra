@@ -1,5 +1,7 @@
 # pninefive API
 
+**Service addresses** · Use [pninefive.xyz](https://pninefive.xyz) for the dashboard, CLI sign-in and MCP. Direct integrations can use [api.pninefive.xyz](https://api.pninefive.xyz/health). Keep each existing credential on its original host. See [routing and rollback](docs/service-routing.md), [radar history](docs/radar.md) and [email delivery](docs/email-alerts.md).
+
 **Guided invitations** · [God Mode → Community probes](https://pninefive.xyz/admin#probes) manages a private trial with one Windows PC. A fresh admin session is required. [How access, pairing and withdrawal work](docs/community-pilot.md).
 
 **Delhi pilot** · [Operator guide and consent contract](docs/community-pilot.md). The manual baseline stays public. One separate Windows probe can participate by invitation only. Dispatch starts closed.

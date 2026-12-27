@@ -76,7 +76,7 @@ func probe(ctx context.Context, m monitor, now time.Time) network.Result {
 	if m.Kind == "http" && (actual != "" || os.Getenv("VERCEL") != "") && actual != m.Region {
 		return network.Result{}
 	}
-	result := network.Probe(ctx, m.Kind, *m.Target, time.Duration(m.Timeout)*time.Second, m.Slow)
+	result := network.ProbeMonitor(ctx, m.Workspace, m.ID, m.Kind, *m.Target, time.Duration(m.Timeout)*time.Second, m.Slow)
 	if ctx.Err() != nil {
 		return network.Result{}
 	}

@@ -2,6 +2,8 @@
 
 The executable is still `downbad`. Keep your existing login and configuration.
 
+If you signed in on the original pilot and use CLI v1.1.4, set `DOWNBAD_URL=https://overline-pilot.vercel.app` in that shell before using the saved login. This keeps the first request on the original site. To switch intentionally, unset the override and sign in again with `downbad login`. Connect assistants separately with `downbad login --mcp`. See [service compatibility](service-routing.md).
+
 For prebuilt downloads see [verified installation](#verified-installation-and-recovery). To build from source use Go 1.27.5 or newer in a reviewed checkout. Add the Go binary directory to your PATH.
 
 ```sh

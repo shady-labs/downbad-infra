@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add independently verified apex radar series and exact regional aliases. Keep saved CLI sessions on the issuing origin from the first request. Match the verified alert sender display name.
+
 - Add audited community probe administration, single-use invitations, signed browser pairing and separate host and administrator pause controls.
 
 - Skip the setup prompt on old-key sign-in once the account has a pninefive.xyz passkey. You can still add a backup manually.

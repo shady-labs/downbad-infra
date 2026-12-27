@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/shady-labs/cockblock-api/internal/outbox"
+	"github.com/shady-labs/cockblock-api/internal/radar"
 )
 
 var restricted = []netip.Prefix{
@@ -46,11 +47,13 @@ func publicAddress(addr netip.Addr) bool {
 }
 
 type transport struct {
+	radar  *radar.Target
 	lookup func(context.Context, string, string) ([]netip.Addr, error)
 	dial   func(context.Context, string, string) (net.Conn, error)
 }
 
-var public = transport{net.DefaultResolver.LookupNetIP, (&net.Dialer{}).DialContext}
+var public = transport{lookup: net.DefaultResolver.LookupNetIP, dial: (&net.Dialer{}).DialContext}
+var errUnexpectedPage = errors.New("Unexpected radar response")
 
 // Reject a mixed public/private answer in its entirety. Never let a subsequent
 // DNS lookup choose a different address, or a proxy bypass the check.
@@ -109,6 +112,9 @@ func (t transport) request(ctx context.Context, value string, delivery *outbox.D
 		return 0, err
 	}
 	req.Header.Set("User-Agent", "")
+	if t.radar != nil {
+		req.Header.Set("Accept", t.radar.Accept())
+	}
 	if delivery != nil {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Overline-Delivery", delivery.ID)
@@ -118,7 +124,10 @@ func (t transport) request(ctx context.Context, value string, delivery *outbox.D
 	if err != nil {
 		return 0, err
 	}
-	res.Body.Close()
+	defer res.Body.Close()
+	if t.radar != nil && res.StatusCode >= 200 && res.StatusCode < 300 && !t.radar.Valid(res) {
+		return res.StatusCode, errUnexpectedPage
+	}
 	return res.StatusCode, nil
 }
 
@@ -195,6 +204,14 @@ func Probe(ctx context.Context, kind, target string, timeout time.Duration, slow
 	return public.probe(ctx, kind, target, timeout, slow)
 }
 
+func ProbeMonitor(ctx context.Context, workspace, id, kind, target string, timeout time.Duration, slow int) Result {
+	t := public
+	if kind == "http" {
+		t.radar = radar.Match(workspace, id, target)
+	}
+	return t.probe(ctx, kind, target, timeout, slow)
+}
+
 func (t transport) probe(ctx context.Context, kind, target string, timeout time.Duration, slow int) Result {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -215,9 +232,15 @@ func (t transport) probe(ctx context.Context, kind, target string, timeout time.
 	} else {
 		code, err = t.request(ctx, target, nil)
 		detail = "HTTP " + strconv.Itoa(code)
+		if t.radar != nil && err == nil && code == http.StatusOK {
+			detail += " (radar verified)"
+		}
 	}
 	ms := elapsed()
 	phases := rec.timings()
+	if errors.Is(err, errUnexpectedPage) {
+		return Result{State: "down", Code: code, Duration: &ms, Detail: err.Error(), Phases: phases}
+	}
 	if err != nil {
 		return Result{State: "down", Duration: &ms, Detail: failure(ctx, err, "Check"), Phases: phases}
 	}

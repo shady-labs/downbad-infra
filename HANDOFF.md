@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Technical rebrand · radar and service compatibility · 27 Dec 2026
+
+[Web #125](https://github.com/shady-labs/downbad-interface/issues/125) covers API #155–159. At baseline the pilot had three operational legacy series, no associated active alert rules or open incidents, and one 30-second schedule. Keep that job and the previous hostnames. The new direct API passed public HTTPS comparisons. Both probe aliases terminated TLS and rejected anonymous traffic. Signed observations still gate dispatch.
+
+The release owner should verify the deployed revision, execute the [guarded radar comparison](docs/radar.md), check the new sender with the authorized test inbox and switch one regional pair at a time. See [service routing](docs/service-routing.md) for rollback. Do not edit customer monitors. Go tests, installer and disposable TLS fixtures cover both sets of URLs, private series exclusion and rollback. Check the linked PRs for final hosted results. Publish CLI v1.1.5 only after master CI and verify provenance before a separate served-pin PR. No agent release or retirement.
+
 ## Guided Delhi pilot · 27 Dec 2026
 
 [Web #132](https://github.com/shady-labs/downbad-interface/issues/132) · [Runbook](docs/community-pilot.md). Deploy additive 030 first, then signed probe-v0.2.0 and the web and skills changes. Default empty slot. Never issue a real invite during rollout. Coordinator must confirm retention, authority, budget and stop time before a supervised trial. Keep old device-bound invitations working. Check the PR for current production evidence.

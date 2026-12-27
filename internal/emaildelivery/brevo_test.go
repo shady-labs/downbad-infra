@@ -94,3 +94,11 @@ func TestTemplates(t *testing.T) {
 		}
 	}
 }
+
+func TestVerifiedSenderName(t *testing.T) {
+	for address, expected := range map[string]string{"alerts@pninefive.xyz": "pninefive Alerts", "alerts@pninefive.xyz.example": "pninefive"} {
+		if got := (&Sender{from: address}).senderName(); got != expected {
+			t.Fatalf("got %q, expected %q", got, expected)
+		}
+	}
+}

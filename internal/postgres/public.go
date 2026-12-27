@@ -41,7 +41,7 @@ func (s *Store) ReceiveHeartbeat(ctx context.Context, key string, now int64) (bo
 // Only the original published pilot labels are product copy.
 func pilotLabel(slug, id, label string) string {
 	if slug == "pilot" {
-		for _, entry := range catalog {
+		for _, entry := range original {
 			if id == entry.id && label == entry.label {
 				return strings.Replace(label, "down bad ", "pninefive ", 1)
 			}

@@ -239,7 +239,7 @@ func (s *Sender) send(ctx context.Context, workspace string, d delivery) result 
 		return result{detail: "Invalid message"}
 	}
 	body, err := json.Marshal(map[string]any{
-		"sender":      map[string]string{"email": s.from, "name": "pninefive"},
+		"sender":      map[string]string{"email": s.from, "name": s.senderName()},
 		"to":          []map[string]string{{"email": d.address}},
 		"headers":     map[string]string{"idempotencyKey": d.id},
 		"subject":     "pninefive · " + c.Title,
@@ -272,4 +272,12 @@ func (s *Sender) send(ctx context.Context, workspace string, d delivery) result 
 		return result{retry: true, detail: "Email provider busy"}
 	}
 	return result{detail: "Email provider did not confirm acceptance"}
+}
+
+// Match the verified hosted sender while preserving self-hosted branding.
+func (s *Sender) senderName() string {
+	if s.from == "alerts@pninefive.xyz" {
+		return "pninefive Alerts"
+	}
+	return "pninefive"
 }

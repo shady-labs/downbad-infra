@@ -148,14 +148,19 @@ func (c *client) request(method, path string, body object) (object, error) {
 		}
 		r = bytes.NewReader(b)
 	}
+	// Loading an existing profile can select its original issuer. Resolve
+	// it before constructing even the first authenticated request.
+	authenticated := path != "/health" && path != "/v1/authorization/start" && path != "/v1/authorization/poll"
+	if authenticated {
+		if err := c.loadKey(); err != nil {
+			return nil, err
+		}
+	}
 	req, err := http.NewRequest(method, c.origin+path, r)
 	if err != nil {
 		return nil, err
 	}
-	if path != "/health" && path != "/v1/authorization/start" && path != "/v1/authorization/poll" {
-		if err = c.loadKey(); err != nil {
-			return nil, err
-		}
+	if authenticated {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	req.Header.Set("Accept", "application/json")

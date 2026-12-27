@@ -1,5 +1,11 @@
 # Private email alerts
 
+## Hosted sender transition
+
+The production From address is moving to **pninefive Alerts <alerts@pninefive.xyz>**. Keep the previous verified sender available for rollback. Use only the records Brevo issues for this domain. Preserve existing mail routing and DMARC policy. Never add a second SPF or DMARC policy. Verification in Brevo, acceptance by its API and arrival in the inbox are three separate checks.
+
+The operator must use a consenting test alias. Queue one verification through the normal worker, require the recipient to confirm it, then test an isolated notification, outage and recovery. Inspect the receiving provider’s original message. Record the visible From, SPF result for the envelope sender, DKIM signing domain, DMARC alignment and delivery delay without copying headers, addresses or tokens. Check the reply route independently. Confirm the workspace opt-out and remove only test fixtures. Keep quotas and existing consent intact. If mail fails, restore the previous production sender and redeploy. Avoid replaying accepted messages.
+
 ## Pilot setup
 
 Use a dedicated [Brevo Free](https://help.brevo.com/hc/en-us/articles/208589409-About-Brevo-s-pricing-plans) account. Finish transactional account activation, then [verify a sender](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email) named **pninefive**. A free inbox may be rewritten by Brevo. Authenticate a domain before relying on it for production incident response.
