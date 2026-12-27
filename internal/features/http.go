@@ -101,7 +101,15 @@ func ServeObservations(w http.ResponseWriter, r *http.Request, pool *pgxpool.Poo
 	q.serve(w, pool, "observations", access.KeyID)
 }
 
-func (q *request) serve(w http.ResponseWriter, pool *pgxpool.Pool, resource, keyID string) {
+// ServeFindings accepts an actor derived from a workspace member session or
+// scoped developer key. Neither legacy API keys nor admin visits set one.
+func ServeFindings(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, workspace, actor string) {
+	path := strings.TrimPrefix(strings.TrimPrefix(r.URL.EscapedPath(), "/app/api"), "/v1")
+	q := request{slug: workspace, method: r.Method, path: path, r: r}
+	q.serve(w, pool, "findings", actor)
+}
+
+func (q *request) serve(w http.ResponseWriter, pool *pgxpool.Pool, resource, actor string) {
 	path, r := q.path, q.r
 	// Parse before acquiring the database connection. Some actions (check now,
 	// test delivery) accept an empty body and intentionally skip this parser.
@@ -124,11 +132,16 @@ func (q *request) serve(w http.ResponseWriter, pool *pgxpool.Pool, resource, key
 		q.tx = tx
 		var err error
 		switch resource {
-		case "observations":
-			if keyID == "" {
+		case "findings":
+			if actor == "" {
 				return missing
 			}
-			response, err = q.observations(keyID)
+			response, err = q.findings(actor)
+		case "observations":
+			if actor == "" {
+				return missing
+			}
+			response, err = q.observations(actor)
 		case "assets":
 			response, err = q.assets()
 		case "email-alerts":

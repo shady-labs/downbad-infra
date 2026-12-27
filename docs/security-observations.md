@@ -1,6 +1,6 @@
 # Security observations
 
-Use this API to report one authorized inventory check at a time. The server verifies the writer's permission for that asset. It does not independently verify that the measurement is accurate. No collector, finding, notification, MCP tool or [optional posture signal](optional-telemetry.md) is enabled by this API.
+Use this API to report one authorized inventory check at a time. The server verifies the writer's permission for that asset. It does not independently verify that the measurement is accurate. Failed observations now open [security findings](security-findings.md). No collector, notification, MCP tool or [optional posture signal](optional-telemetry.md) is enabled by this API.
 
 ## Connect a source
 

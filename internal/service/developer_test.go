@@ -24,10 +24,14 @@ import (
 
 func TestDeveloperPermissions(t *testing.T) {
 	for operation, want := range map[string]string{
-		"GET /v1/observations":            "observations:read",
-		"POST /v1/observations":           "observations:write",
-		"PATCH /v1/observations":          "",
-		"GET /v1/observations/other":      "",
+		"GET /v1/observations":       "observations:read",
+		"POST /v1/observations":      "observations:write",
+		"PATCH /v1/observations":     "",
+		"GET /v1/observations/other": "",
+		"GET /v1/findings":           "findings:read",
+		"PATCH /v1/findings/4f8c81ef-5c99-4ebc-9097-c9793292041b": "findings:write",
+		"PATCH /v1/findings":              "",
+		"GET /v1/findings/other":          "",
 		"GET /v1/workspace":               "workspace",
 		"GET /v1/assets":                  "assets:read",
 		"POST /v1/assets":                 "assets:write",
@@ -277,6 +281,7 @@ func developerLifecycle(t *testing.T, configured, browser, cookie string) {
 		}
 	}
 	checkAssets(t, request, exec, owner, other, first, second, legacy, key, visit, cli, server.URL)
+	checkFindings(t, request, exec, other, owner, second, first, visit, legacy, cli, server.URL)
 	var queued int
 	if err := admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM overline.outbox WHERE workspace=$1)
         + (SELECT count(*) FROM overline.email_outbox WHERE workspace=$1)`, owner).Scan(&queued); err != nil || queued != 0 {

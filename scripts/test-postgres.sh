@@ -47,8 +47,28 @@ if [[ -n ${PREVIOUS_API_REF:-} ]]; then
   (cd "$tmp/previous" && go test -race -count=1 ./cmd/build -run '^TestLedger$')
   (cd "$tmp/previous" && go test -race -count=1 ./internal/service -run '^TestDeveloperLifecycle$')
   sql <<< "INSERT INTO overline.admin_audit(id,actor,action,target,detail,created) VALUES ('rehearsal','retired','enter','fixture','',1);"
+  # Rehearse the import only when upgrading a pre-findings observation schema.
+  if [[ -f "$tmp/previous/supabase/migrations/027_security_observations.sql" && ! -f "$tmp/previous/supabase/migrations/032_security_findings.sql" ]]; then
+    sql <<'SQL'
+INSERT INTO overline.workspaces(slug,token_hash,name,created) VALUES ('finding-rehearsal','fixture','fixture',1);
+INSERT INTO overline.security_assets(workspace,id,environment,source,source_id,kind,name,owner,checks)
+ VALUES ('finding-rehearsal','asset','test','synthetic','site','domain','test.invalid','ops','[]');
+INSERT INTO overline.security_observations(workspace,id,asset_id,writer_id,version,event_id,rule,rule_version,observed_at,received_at,outcome,evidence_ref,expires_at)
+ SELECT 'finding-rehearsal',i::text,'asset','retired',1,i::text,'tls','1',i,i,'fail',gen_random_uuid(),4 FROM generate_series(1,2) i;
+SQL
+  fi
 fi
 go test -race -count=1 -p 1 ./...
+sql <<'SQL'
+DO $$ BEGIN
+ IF EXISTS (SELECT FROM overline.workspaces WHERE slug='finding-rehearsal') THEN
+   IF NOT EXISTS (SELECT FROM overline.security_findings WHERE workspace='finding-rehearsal'
+     AND first_seen=1 AND last_seen=2 AND failure_id='2' AND status='open')
+   THEN RAISE EXCEPTION 'incorrect finding import'; END IF;
+   DELETE FROM overline.workspaces WHERE slug='finding-rehearsal';
+ END IF;
+END $$;
+SQL
 # Rehearse a pilot bootstrap rerun on the new schema without persisting grants.
 {
   echo 'BEGIN;'
@@ -57,6 +77,9 @@ go test -race -count=1 -p 1 ./...
 DO $$ BEGIN
  IF has_table_privilege('overline_runtime','overline.community_gate','INSERT,DELETE') OR has_table_privilege('overline_runtime','overline.community_jobs','DELETE')
  THEN RAISE EXCEPTION 'pilot bootstrap expanded community permissions'; END IF;
+ IF has_table_privilege('overline_runtime','overline.security_findings','DELETE') OR
+    has_table_privilege('overline_runtime','overline.security_finding_history','UPDATE,DELETE')
+ THEN RAISE EXCEPTION 'pilot bootstrap expanded finding permissions'; END IF;
  IF has_table_privilege('overline_runtime','overline.security_observations','UPDATE,DELETE')
  THEN RAISE EXCEPTION 'pilot bootstrap expanded observation permissions'; END IF;
  IF has_table_privilege('overline_runtime','overline.security_assets','DELETE')

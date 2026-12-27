@@ -36,6 +36,10 @@ BEGIN
     REVOKE INSERT, DELETE ON overline.community_gate FROM overline_runtime;
     REVOKE DELETE ON overline.community_jobs FROM overline_runtime;
   END IF;
+  IF to_regclass('overline.security_findings') IS NOT NULL THEN
+    REVOKE DELETE ON overline.security_findings FROM overline_runtime;
+    REVOKE UPDATE, DELETE ON overline.security_finding_history FROM overline_runtime;
+  END IF;
   IF to_regclass('overline.security_observations') IS NOT NULL THEN
     REVOKE UPDATE, DELETE ON overline.security_observations FROM overline_runtime;
   END IF;

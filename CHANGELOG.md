@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Group failed observations into [security findings](docs/security-findings.md). Track owners, acknowledgements, time-limited exceptions, verified resolution and reopening with history. The API and CLI use independent read and write scopes.
+
 - Keep both regional build directories inside the requested temporary directory on macOS and Linux.
 
 - Default new probe invites to 24 hours. Admins can offer ongoing hosting at invitation or during a trial. Volunteers approve a separate grant before local installation. Keep ongoing readings for a rolling 48 hours and expire the browser session separately.

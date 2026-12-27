@@ -36,6 +36,9 @@ var operations = []struct{ method, path, scope, summary, query, body string }{
 	{"patch", "/v1/webhooks/{id}", "alerts", "Set webhook state", "", "*?enabled"},
 	{"post", "/v1/webhooks/{id}/test", "alerts", "Queue test notification", "", ""},
 	{"get", "/v1/deliveries", "alerts", "Read delivery results", "", ""},
+	{"get", "/v1/findings", "findings", "List findings by most recent failure, 100 per page.", "after", ""},
+	{"get", "/v1/findings/{id}", "findings", "Read a finding with evidence and lifecycle history.", "", ""},
+	{"patch", "/v1/findings/{id}", "findings", "Acknowledge, assign, except until expiry or reopen. Only verified observations resolve findings.", "", "*action owner reason +expiresAt"},
 	{"get", "/v1/observations", "observations", "Latest 100 observations for one asset in source-time order.", "*assetId", ""},
 	{"post", "/v1/observations", "observations", "Submit an asset-bound v1 result or collection gap. Replay returns the original receipt.", "", "*+version *assetId *eventId *rule *ruleVersion *+observedAt *outcome evidenceRef +expiresAt gapReason"},
 	{"get", "/v1/assets", "assets", "List authorized inventory and fresh check coverage. Ratio is null without applicable enabled checks.", "", ""},
@@ -54,6 +57,8 @@ func field(s string) (string, object) {
 	name := strings.TrimLeft(s, "*+?")
 	schema := object{"type": t}
 	switch name {
+	case "action":
+		schema["enum"] = []string{"assign", "acknowledge", "except", "reopen"}
 	case "assetId", "evidenceRef":
 		schema["format"] = "uuid"
 	case "version":
@@ -135,8 +140,15 @@ func specification() object {
 		if o.body != "" {
 			props := object{}
 			schema := object{"type": "object", "properties": props}
-			if o.scope == "assets" || o.scope == "observations" {
+			if o.scope == "assets" || o.scope == "observations" || o.scope == "findings" {
 				schema["additionalProperties"] = false
+			}
+			if o.scope == "findings" {
+				schema["oneOf"] = []object{
+					{"properties": object{"action": object{"const": "assign"}}, "required": []string{"owner"}, "maxProperties": 2},
+					{"properties": object{"action": object{"const": "except"}}, "required": []string{"reason", "expiresAt"}, "maxProperties": 3},
+					{"properties": object{"action": object{"enum": []string{"acknowledge", "reopen"}}}, "maxProperties": 1},
+				}
 			}
 			if o.scope == "observations" {
 				schema["oneOf"] = []object{

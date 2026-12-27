@@ -30,6 +30,14 @@ func developerPermission(method, path string) string {
 	}
 	resource, _, _ := strings.Cut(strings.TrimPrefix(path, "/v1/"), "/")
 	switch resource {
+	case "findings":
+		if path == "/v1/findings" && method == "GET" {
+			return "findings:read"
+		}
+		id, ok := strings.CutPrefix(path, "/v1/findings/")
+		if !ok || uuid.Validate(id) != nil || (method != "GET" && method != "PATCH") {
+			return ""
+		}
 	case "assets", "observations":
 		if path != "/v1/"+resource || (method != "GET" && method != "POST") {
 			return ""
@@ -116,6 +124,14 @@ func developerRequest(store *postgres.Store, w http.ResponseWriter, r *http.Requ
 		}
 		if required == "" || !slices.Contains(access.Scopes, required) {
 			failure(out, 403, "The key does not grant this operation.")
+			return
+		}
+		if required == "findings:read" || required == "findings:write" {
+			if path == "/mcp" || access.Client != "key" {
+				failure(out, 403, "Use a scoped developer key.")
+				return
+			}
+			features.ServeFindings(out, req, store.Pool(), access.Slug, "key:"+access.KeyID)
 			return
 		}
 		if req.URL.EscapedPath() == "/v1/observations" {

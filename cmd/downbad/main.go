@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 const help = `pninefive CLI • append --json for compact machine output
@@ -26,6 +27,12 @@ const help = `pninefive CLI • append --json for compact machine output
   monitors list
   monitors create URL [--name NAME] [--interval 120s]
   monitors history ID [--range 24h]
+  findings list [--after ID]
+  findings inspect ID
+  findings acknowledge ID
+  findings assign ID --owner TEAM
+  findings except ID --reason TEXT --until RFC3339
+  findings reopen ID
   observations list ASSET_ID      Recent history (observations:read)
   observations record FILE.json   Submit one event (asset-bound writer)
   assets list                     Show inventory and coverage (assets:read)
@@ -139,6 +146,8 @@ func (c *client) run(args []string) (any, error) {
 		return object{"workspace": ws, "monitors": counts, "total": len(monitors)}, nil
 	case "monitors list":
 		return c.get("/v1/monitors")
+	case "findings list":
+		return c.get("/v1/findings")
 	case "assets list":
 		return c.get("/v1/assets")
 	case "servers list":
@@ -161,6 +170,46 @@ func (c *client) run(args []string) (any, error) {
 	f.SetOutput(io.Discard)
 	valid := func(from int) bool { return f.Parse(args[from:]) == nil && f.NArg() == 0 }
 	switch args[0] + " " + args[1] {
+	case "findings list":
+		after := f.String("after", "", "")
+		if !valid(2) || !resourceID.MatchString(*after) {
+			return nil, usage
+		}
+		return c.get("/v1/findings?after=" + *after)
+	case "findings inspect", "findings acknowledge", "findings assign", "findings except", "findings reopen":
+		if len(args) < 3 || !resourceID.MatchString(args[2]) {
+			return nil, usage
+		}
+		path := "/v1/findings/" + args[2]
+		body := object{"action": args[1]}
+		switch args[1] {
+		case "inspect":
+			if len(args) != 3 {
+				return nil, usage
+			}
+			return c.get(path)
+		case "except":
+			reason, until := f.String("reason", "", ""), f.String("until", "", "")
+			if !valid(3) || strings.TrimSpace(*reason) == "" {
+				return nil, usage
+			}
+			expiry, err := time.Parse(time.RFC3339, *until)
+			if err != nil {
+				return nil, usage
+			}
+			body["reason"], body["expiresAt"] = *reason, expiry.UnixMilli()
+		case "assign":
+			owner := f.String("owner", "", "")
+			if !valid(3) || strings.TrimSpace(*owner) == "" {
+				return nil, usage
+			}
+			body["owner"] = *owner
+		default:
+			if len(args) != 3 {
+				return nil, usage
+			}
+		}
+		return c.request("PATCH", path, body)
 	case "observations list":
 		if len(args) != 3 || !resourceID.MatchString(args[2]) {
 			return nil, usage
