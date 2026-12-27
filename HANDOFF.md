@@ -1,12 +1,18 @@
 # down bad API handoff
 
+## CLI v1.1.3 installer promotion · 27 Dec 2026
+
+[Master CI](https://github.com/shady-labs/downbad-infra/actions/runs/52033133121) passed on c841ab0. The [release workflow](https://github.com/shady-labs/downbad-infra/actions/runs/52033511976) published [v1.1.3](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.3). Verified the tag and attested manifest against that SHA, checked all six binaries against independent builds and ran the macOS ARM64 version command.
+
+Both installer routes use one served version. See the [promotion PR](https://github.com/shady-labs/downbad-infra/pulls?q=is%3Apr+v1.1.3+installer) for hosted Windows, preview, deployment and GET/HEAD results. Verify API and worker health after the heartbeat window. Roll back by restoring SERVED_VERSION to v1.1.2 through a PR. Preserve the published tag and candidate version. No migration or agent change.
+
 ## Workspace review · 27 Dec 2026
 
 **API first.** The interface needs migration 024 and the recipient preview and stop routes. Recipient decisions are explicit, and queued mail is cancelled on opt-out. Verify the delivery ID of the specific test. Recheck [the PRs](https://github.com/shady-labs/downbad-infra/pulls?q=is%3Apr+audit) for release evidence. Preserve stop routes and the schema on rollback. See [recipient safeguards](docs/reliability.md#email-recipients).
 
 **Integration.** The private list separates probe failure count and evidence from the monitor decision. Infrastructure uses the locked server name on creation. Reusing an endpoint leaves names and links alone. The credential view shows bounded tool activity. Keep assistant grants separate from host monitoring. [Agent #43](https://github.com/shady-labs/downbad-agent/pull/43) shipped v1.5.1. Its new installer and signed manifest passed independent verification. [Skills #34](https://github.com/shady-labs/downbad-skills/pull/34) follows the interface.
 
-**Verification and release.** Local race tests, CLI builds for all six targets, installer checks, disposable database flows and the browser integration rehearsal cover the release. Use the latest PR for the final migration, previous-binary, hosted CI and production results. After green master CI publish and verify the signed CLI v1.1.3 before changing the served installer from v1.1.2. Recheck the production SHA and worker after 90 seconds. No live recipient tests or existing monitor edits required.
+**Verification and release.** Local race tests, CLI builds for all six targets, installer checks, disposable database flows and the browser integration rehearsal cover the release. Use the latest PR for the final migration, previous-binary, hosted CI and production results. The API and interface deployed in order. Migration 024 passed and all seven skills were verified remotely. Recheck the production SHA and worker after 90 seconds. No live recipient tests or existing monitor edits required.
 
 ## Admin reports · 27 Dec 2026
 

@@ -2,8 +2,10 @@
 
 ## Unreleased
 
+- Promote [CLI v1.1.3](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.3) for shell and PowerShell. The MCP bridge now advises reauthentication for rejected credentials, permission review for denied access and retry for throttling or temporary failures.
+
 - Preview email consent, retry transient failures and stop alerts for one workspace. Migration 024 preserves separate recipient decisions. Rule and delivery receipts identify the exact operation.
-- Distinguish retrying checks from confirmed outages and record successful tool use per credential. The CLI candidate v1.1.3 distinguishes authorization, rate limits and service failures.
+- Distinguish retrying checks from confirmed outages and record successful tool use per credential.
 - Pin the verified [agent v1.5.1](https://github.com/shady-labs/downbad-agent/releases/tag/v1.5.1) installer and signed manifest for clearer recovery guidance.
 
 - New website and port checks created from Infrastructure inherit the server name. Linking an existing monitor keeps its name.
