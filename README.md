@@ -235,6 +235,17 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 
 To post a manual incident for the public page, send `title`, `impact`, `state`, `message`, and `published: true`. Optionally send `componentId` for a manual component or `monitorId` for a published monitor. The page must also be enabled for visitors to see it.
 
+### Monitor webhook timing
+
+Automatic `down` and `recovery` webhooks can include these top-level integer fields in milliseconds.
+
+| Field | Meaning |
+| --- | --- |
+| `checkDurationMs` | Elapsed time at the HTTP or TCP probe, including failed attempts when measured. |
+| `latencyMs` | Latency of a successful HTTP or TCP check, including a slow check that recovers to `degraded`. |
+| `incidentDurationMs` | Time from opening the automatic incident at the failure threshold to resolving it. Only present on recovery when the interval is known and nonnegative. |
+
+Heartbeats can report incident duration but have no probe timing. An omitted field means no measurement is available. Zero is a valid reading. Retries reuse the original payload and `deliveryId`. Test and infrastructure webhooks keep their existing format.
 
 ## Pull request workflow
 

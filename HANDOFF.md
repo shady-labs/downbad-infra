@@ -20,6 +20,14 @@ Local vet, race, disposable TLS PostgreSQL including worker, and preview validat
 
 Go verification, vet, preview build, the race suite with disposable TLS PostgreSQL, previous master against the migrated schema, worker checks and signed gateway contract tests passed locally. The release owner verifies current GitHub checks, the API production migration and worker freshness first, then the web rollout. Check both PRs for deployed revisions. If necessary restore web first and roll back only the API executable. Leave 022 applied. Retain the [link safety contract](docs/reliability.md#uptime-address-suggestions) and review detection behavior on shared networks.
 
+## Monitor webhook timing · 27 Dec 2026
+
+The worker stores [optional timing fields](README.md#monitor-webhook-timing) in the original delivery payload. Failed HTTP and TCP attempts can include elapsed time. Only successful probes supply latency. Recovery measures the automatic incident from opening to resolution, including for heartbeat monitors. Retry delays cannot change these values. No migration, new permissions, or changes to email, test sends or infrastructure alerts.
+
+Go module verification, vet, the race suite on disposable TLS PostgreSQL, the isolated worker suite and the local preview build passed. The tests cover a delayed retry, a degraded recovery, zero readings, a missing incident and a clock moving backwards. The combined race and worker suites also passed with the UX changes. A merge check against [#134](https://github.com/shady-labs/downbad-infra/pull/134) at `d02cc3d` was clean on top of [Admin Reports](https://github.com/shady-labs/downbad-infra/pull/133). The only difference from the tested combination was CLI release documentation.
+
+Reconciled the branch with master after UX #134 merged. The prior combined tests covered the resulting code. Fresh CI and a hosted preview are tracked in [PR #135](https://github.com/shady-labs/downbad-infra/pull/135). Production rollout is pending. Before release, confirm a disposable receiver accepts the optional fields. Rolling back the API stops new fields on future events. Already queued deliveries retain their original payload.
+
 ## Workspace UX audit · 27 Dec 2026
 
 API candidate for [interface #97](https://github.com/shady-labs/downbad-interface/issues/97) and the four UX packages. Deploy this PR first. Migration 021 adds passkey display metadata and an insert-only link event table. The public monitor contract adds heartbeat receipt time only to scheduled jobs. Reusing an endpoint through combined enrollment still works. A dashboard create-only race now returns 409 for review. The admin overview carries exact IDs and due timestamps.

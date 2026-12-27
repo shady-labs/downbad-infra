@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -86,6 +87,21 @@ func (f *fixture) seed() {
  VALUES($1,'hook','Test','https://example.invalid','both',0)`)
 }
 
+func checkWebhookTiming(t *testing.T, payload string, want map[string]int) {
+	t.Helper()
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(payload), &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"checkDurationMs", "latencyMs", "incidentDurationMs"} {
+		value, expected := want[key]
+		got, present := fields[key]
+		if present != expected || (expected && string(got) != strconv.Itoa(value)) {
+			t.Errorf("%s = %q, expected timing fields %v", key, got, want)
+		}
+	}
+}
+
 func TestClaimsTransitionsAndReplays(t *testing.T) {
 	f := setup(t)
 	f.seed()
@@ -115,7 +131,11 @@ func TestClaimsTransitionsAndReplays(t *testing.T) {
 	}
 	finish := func(m monitor, state string) {
 		t.Helper()
-		if err := f.recordCheck(f.ctx, m, network.Result{Region: "iad1", State: state, Detail: "result"}, f.now.UnixMilli()); err != nil {
+		result := network.Result{Region: "iad1", State: state, Detail: "result", Duration: new(18)}
+		if state == "degraded" {
+			result.Duration, result.Latency = new(525), new(525)
+		}
+		if err := f.recordCheck(f.ctx, m, result, f.now.UnixMilli()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -156,10 +176,15 @@ func TestClaimsTransitionsAndReplays(t *testing.T) {
 			}
 			f.now = f.now.Add(time.Second)
 			retry, e := f.queue.ClaimDeliveries(f.ctx, f.workspace, f.now, 6)
-			if e != nil || len(retry) != 1 || retry[0].ID != d.ID {
+			if e != nil || len(retry) != 1 || retry[0].ID != d.ID || retry[0].Payload != d.Payload {
 				t.Fatal("expected same delivery")
 			}
 			d = retry[0]
+			checkWebhookTiming(t, d.Payload, map[string]int{"checkDurationMs": 18})
+		} else {
+			// Only the two periods after the failure threshold count. Neither
+			// the earlier failed check nor the retry adds to the incident.
+			checkWebhookTiming(t, d.Payload, map[string]int{"checkDurationMs": 525, "latencyMs": 525, "incidentDurationMs": 60000})
 		}
 		if ok, e := f.queue.FinishDelivery(f.ctx, f.workspace, d, outbox.Completion{Attempts: d.Attempts + 1, State: "delivered", Due: f.now}); !ok || e != nil {
 			t.Fatal(e)
@@ -180,6 +205,42 @@ func TestClaimsTransitionsAndReplays(t *testing.T) {
 	f.exec("UPDATE overline.monitors SET paused=true WHERE workspace=$1")
 	finish(edited, down)
 	f.count("checks", 4)
+}
+
+func TestRecoveryWebhookTiming(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind string
+		ageMS      *int64
+		want       map[string]int
+	}{
+		{"heartbeat", "heartbeat", new(int64(31123)), map[string]int{"incidentDurationMs": 31123}},
+		{"zero measurements", "tcp", new(int64(0)), map[string]int{"checkDurationMs": 0, "latencyMs": 0, "incidentDurationMs": 0}},
+		{"no open incident", "tcp", nil, map[string]int{"checkDurationMs": 0, "latencyMs": 0}},
+		{"clock regression", "heartbeat", new(int64(-1)), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			f.seed()
+			now := f.now.UnixMilli()
+			f.exec("UPDATE overline.monitors SET kind=$2,state='down' WHERE workspace=$1", tc.kind)
+			if tc.ageMS != nil {
+				f.exec(`INSERT INTO overline.incidents(workspace,id,monitor,title,impact,state,published,automatic,opened)
+ VALUES($1,'issue','api','Down','major','investigating',false,true,$2)`, now-*tc.ageMS)
+			}
+			result := network.Result{State: "operational", Detail: "Heartbeat received"}
+			if tc.kind == "tcp" {
+				result = network.Result{State: "operational", Detail: "TCP connection accepted", Duration: new(0), Latency: new(0)}
+			}
+			if err := f.recordCheck(f.ctx, f.claim(), result, now); err != nil {
+				t.Fatal(err)
+			}
+			var payload string
+			if err := f.pool.QueryRow(f.ctx, "SELECT payload FROM overline.outbox WHERE workspace=$1 AND event='recovery'", f.workspace).Scan(&payload); err != nil {
+				t.Fatal(err)
+			}
+			checkWebhookTiming(t, payload, tc.want)
+		})
+	}
 }
 
 func TestRollbackAndLocalExclusion(t *testing.T) {

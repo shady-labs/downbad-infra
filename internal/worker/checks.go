@@ -169,7 +169,7 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 		if err != nil || event == "" {
 			return err
 		}
-		incident, err := transition(ctx, tx, m, event, now)
+		incident, incidentDurationMS, err := transition(ctx, tx, m, event, now)
 		if err != nil {
 			return err
 		}
@@ -183,7 +183,20 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 			return err
 		}
 		for _, hook := range hooks {
-			data := map[string]any{"monitor": map[string]string{"id": m.ID, "name": m.Name, "type": m.Kind}, "incident": incident, "state": state, "detail": result.Detail}
+			data := map[string]any{
+				"monitor":  map[string]string{"id": m.ID, "name": m.Name, "type": m.Kind},
+				"incident": incident, "state": state, "detail": result.Detail,
+			}
+			// A failed probe can have a duration without a successful latency sample.
+			if result.Duration != nil {
+				data["checkDurationMs"] = *result.Duration
+			}
+			if result.Latency != nil {
+				data["latencyMs"] = *result.Latency
+			}
+			if incidentDurationMS != nil {
+				data["incidentDurationMs"] = *incidentDurationMS
+			}
 			if err := enqueue(ctx, tx, m.Workspace, hook, event, data, now); err != nil {
 				return err
 			}
@@ -192,8 +205,9 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 	})
 }
 
-func transition(ctx context.Context, tx pgx.Tx, m monitor, event string, now int64) (*string, error) {
+func transition(ctx context.Context, tx pgx.Tx, m monitor, event string, now int64) (*string, *int64, error) {
 	var id, state, message string
+	var durationMS *int64
 	var err error
 	if event == "down" {
 		id = uuid.NewString()
@@ -202,19 +216,23 @@ func transition(ctx context.Context, tx pgx.Tx, m monitor, event string, now int
   VALUES($1,$2,$3,$4,'major',$5,$6,true,$7)`, m.Workspace, id, m.ID, m.Name+" is unavailable", state, m.Published, now)
 	} else {
 		state, message = "resolved", "Monitoring checks are passing again."
+		var opened int64
 		err = tx.QueryRow(ctx, `UPDATE overline.incidents SET state='resolved',resolved=$3
    WHERE workspace=$1 AND id=(SELECT id FROM overline.incidents WHERE workspace=$1 AND monitor=$2
-    AND automatic AND resolved IS NULL ORDER BY opened DESC LIMIT 1 FOR UPDATE) RETURNING id`, m.Workspace, m.ID, now).Scan(&id)
+    AND automatic AND resolved IS NULL ORDER BY opened DESC LIMIT 1 FOR UPDATE) RETURNING id,opened`, m.Workspace, m.ID, now).Scan(&id, &opened)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
+			return nil, nil, nil
+		}
+		if err == nil && opened >= 0 && opened <= now {
+			durationMS = new(now - opened)
 		}
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO overline.incident_updates(workspace,incident,time,state,message)
  VALUES($1,$2,$3,$4,$5)`, m.Workspace, id, now, state, message)
-	return &id, err
+	return &id, durationMS, err
 }
 
 func enqueue(ctx context.Context, tx pgx.Tx, workspace, hook, event string, data map[string]any, now int64) error {
