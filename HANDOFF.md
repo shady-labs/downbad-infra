@@ -10,6 +10,14 @@ The production API at [#136](https://github.com/shady-labs/downbad-infra/pull/13
 
 Recipient QA covers preview, replay, retry and stop in disposable PostgreSQL. The new test in `internal/service/email_test.go` also checks that a stop between claim and dispatch excludes only that recipient. One pilot verification reached provider acceptance on the first attempt. Keep personal delivery evidence out of the repo. No new migration, runtime change or binary release. Check the validation PR for CI and production results. After merge, confirm worker health past 90 seconds.
 
+## Disposable localhost launcher · 27 Dec 2026
+
+`bash scripts/local-postgres.sh` starts a fresh native PostgreSQL 15+ TLS fixture and the API worker on loopback. It applies baseline grants and uses the existing migration ledger fixture before starting. Node 24 web runs separately at localhost:3000. Accounts and history disappear when the launcher exits. The child environment excludes inherited hosted database, provider, remote probe and scheduler settings. No production changes or migration files are included.
+
+Backend owns `scripts/local-postgres.sh` and these three root docs exclusively. No shared contract, web change, roadmap change or release dependency. Open PR #17 is independent dependency maintenance. Email PR #138 shares the root docs but changes separate sections; the launcher does not touch sender or worker source.
+
+Go module verification, vet, the complete race suite on native TLS PostgreSQL 15, the separate worker suite and preview build passed. Web typecheck/build and all 83 tests passed with loopback access. The initial launcher trials exposed PostgreSQL 14 syntax incompatibility and strict fixture-name checks; the final launcher requires 15+ and uses `cockblock_go_test`. Invalid ports, inherited provider/hosted settings, child failure cleanup and an occupied database port were exercised. Default startup passed on alternate ports; SIGTERM stopped both API and database and preserved exit 143. Local browser inspection confirmed the synthetic demo and account entry page; API and web health reported worker online beyond 90 seconds. Native launcher checks ran on macOS ARM64; Linux execution, inbox delivery and hardware accessibility are unverified. Merge and production promotion remain separate.
+
 ## CLI v1.1.3 installer promotion · 27 Dec 2026
 
 [Master CI](https://github.com/shady-labs/downbad-infra/actions/runs/52033133121) passed on c841ab0. The [release workflow](https://github.com/shady-labs/downbad-infra/actions/runs/52033511976) published [v1.1.3](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.3). Verified the tag and attested manifest against that SHA, checked all six binaries against independent builds and ran the macOS ARM64 version command.

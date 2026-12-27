@@ -162,6 +162,25 @@ PORT=4388 OVERLINE_LOCAL_WORKER=1 go run .
 
 PORT defaults to 4390. Polling is opt-in. On Vercel the existing Supabase schedule calls the protected tick endpoint. The Vercel build records source provenance through the deployment SHA and works without a Git checkout. See the [Go verification guide](docs/go-migration.md), [handoff](HANDOFF.md) and [release guide](RELEASING.md).
 
+### Disposable localhost setup without Docker
+
+With Go 1.27.5, PostgreSQL 15 or newer (including `pg_config`, `initdb`, `pg_ctl` and `psql`) and OpenSSL 3 on PATH, run:
+
+```sh
+bash scripts/local-postgres.sh
+```
+
+The launcher creates a private temporary cluster on `127.0.0.1:55438`, enables verified TLS, applies the baseline and release ledger migrations, and starts the API and worker at [localhost:4388](http://localhost:4388/health). It uses the existing migration test fixture and requires the Go module dependencies. It never connects to an existing database or installs a scheduler. Hosted database settings, email provider credentials, remote probe settings and Vercel flags are omitted from the child environment.
+
+Start the [web repository](https://github.com/shady-labs/downbad-interface) separately with Node 24: `npm ci --ignore-scripts`, `npm run build`, then `node src/index.mjs`. Open [localhost:3000/app](http://localhost:3000/app) and create a local passkey account, or explore [the synthetic demo](http://localhost:3000/demo). Local accounts are separate from production. Email delivery is disabled. Ctrl-C stops the API and deletes this disposable database, including its accounts and monitoring history.
+
+Override `DOWNBAD_LOCAL_DB_PORT` or `DOWNBAD_LOCAL_API_PORT` if a port is occupied. When changing the API port, set the web server's `OVERLINE_API_ORIGIN` accordingly. Put the intended PostgreSQL version's binaries first on PATH if several versions are installed. To run checks instead of the server on another fresh cluster:
+
+```sh
+DOWNBAD_LOCAL_DB_PORT=55439 bash scripts/local-postgres.sh \
+  bash -c 'go test -race -count=1 -p 1 ./... && OVERLINE_GO_TEST_WORKER_ONLY=1 go test -race -count=1 ./internal/worker'
+```
+
 ### Dependency maintenance
 
 [Dependabot](.github/dependabot.yml) groups monthly Go updates. The URL parser, terminal library and WebAuthn all receive minor and patch updates. Passkeys use go-webauthn v0.18.2 with Go 1.27.5, including verification of stored ML-DSA-44 credentials. Keep the [passkey checks](docs/go-migration.md#verification) and independent review for subsequent updates.
