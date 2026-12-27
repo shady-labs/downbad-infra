@@ -24,4 +24,8 @@ foreach ($tag in @($old,$new,$new)) {
   if ($current -and $current -ne $hash) {throw 'Reinstall changed the CLI'}
   $current = $hash
 }
-Write-Output "Verified clean installation, upgrade $old to $new, backup and idempotent reinstall"
+Move-Item -LiteralPath "$bin.previous" -Destination $bin -Force
+if ((Get-FileHash $bin).Hash -ne $original) {throw 'Rollback hash mismatch'}
+$restored = & $bin version --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $restored.version -cne $old) {throw 'Rollback version mismatch'}
+Write-Output "Verified clean installation, upgrade $old to $new, idempotent reinstall and rollback to $old"

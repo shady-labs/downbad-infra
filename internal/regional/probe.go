@@ -39,7 +39,7 @@ type reply struct {
 }
 type peer struct{ url, key string }
 
-var host = regexp.MustCompile("^[a-z0-9][-a-z0-9]{1,61}[a-z0-9]\\.vercel\\.app$")
+var legacyHost = regexp.MustCompile("^[a-z0-9][-a-z0-9]{1,61}[a-z0-9]\\.vercel\\.app$")
 
 // Only operator-verified, team-owned hosts. No URL, credentials or headers
 // from a monitor can influence the scheduler-to-probe transport.
@@ -50,7 +50,13 @@ func configured(region string) (peer, bool) {
 	prefix := "OVERLINE_PROBE_" + strings.ToUpper(region) + "_"
 	h := os.Getenv(prefix + "HOST")
 	key := os.Getenv(prefix + "KEY")
-	return peer{"https://" + h + path, key}, host.MatchString(h) && len(key) >= 32 && os.Getenv(prefix+"VERIFIED") == h
+	// A custom domain belongs to exactly one runtime. Preserve verified
+	// Vercel deployments while the two regions cut over independently.
+	if (h != region+".probe.pninefive.xyz" && !legacyHost.MatchString(h)) ||
+		len(key) < 32 || os.Getenv(prefix+"VERIFIED") != h {
+		return peer{}, false
+	}
+	return peer{"https://" + h + path, key}, true
 }
 func Available() []string {
 	var result []string

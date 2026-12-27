@@ -29,7 +29,7 @@ func TestRadarVisibility(t *testing.T) {
 	}
 	defer store.Close()
 	// Never reuse a workspace, even on a disposable database.
-	item := catalog[0]
+	item := original["down-bad"]
 	_, err = store.pool.Exec(ctx, "INSERT INTO overline.workspaces(slug,token_hash,name,created,page_enabled) VALUES ('pilot','fixture-radar','Fixture',0,true)")
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +41,7 @@ func TestRadarVisibility(t *testing.T) {
 			}
 		}
 	}()
+	checkRadarCutover(t, ctx, store)
 	_, err = store.pool.Exec(ctx, `INSERT INTO overline.monitors(workspace,id,name,kind,target,period,timeout,slow,threshold,published,created,due)
  VALUES('pilot',$1,$2,'http',$3,120,8,500,2,false,0,123456)`, item.id, item.label, item.url)
 	if err != nil {

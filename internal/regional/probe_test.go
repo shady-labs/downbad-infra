@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,6 +66,73 @@ func TestSignedProbe(t *testing.T) {
 		s.Close()
 		if r := p.send(t.Context(), s.Client(), j); r.State != "" {
 			t.Fatal("disconnect")
+		}
+	}
+}
+
+func TestVerifiedHosts(t *testing.T) {
+	for _, r := range []string{"bom1", "sin1"} {
+		prefix := "OVERLINE_PROBE_" + strings.ToUpper(r) + "_"
+		valid := r + ".probe.pninefive.xyz"
+		other := map[string]string{"bom1": "sin1", "sin1": "bom1"}[r] + ".probe.pninefive.xyz"
+		key := rand.Text() + rand.Text()
+		for _, tc := range []struct {
+			hostname, verified, secret string
+			ok                         bool
+		}{
+			{valid, valid, key, true},
+			{"owned-probe.vercel.app", "owned-probe.vercel.app", key, true},
+			{valid, "", key, false},
+			{valid, other, key, false},
+			{valid, valid, "short", false},
+			{other, other, key, false},
+			{"probe.pninefive.xyz", "probe.pninefive.xyz", key, false},
+			{"evil." + valid, "evil." + valid, key, false},
+			{valid + ".invalid", valid + ".invalid", key, false},
+			{valid + ":443", valid + ":443", key, false},
+			{valid + "/path", valid + "/path", key, false},
+		} {
+			t.Setenv(prefix+"HOST", tc.hostname)
+			t.Setenv(prefix+"VERIFIED", tc.verified)
+			t.Setenv(prefix+"KEY", tc.secret)
+			p, ok := configured(r)
+			if ok != tc.ok || slices.Contains(Available(), r) != tc.ok || ok && p.url != "https://"+tc.hostname+path || !ok && p != (peer{}) {
+				t.Fatalf("region %s host %q verified %q accepted=%v", r, tc.hostname, tc.verified, ok)
+			}
+		}
+	}
+	if _, ok := configured("iad1"); ok {
+		t.Fatal("local region must not be dispatched")
+	}
+}
+
+func TestTargetFailureRequiresValidReceipt(t *testing.T) {
+	key := rand.Text() + rand.Text()
+	h := handler("bom1", key, func(_ *http.Request, _ job) network.Result {
+		return network.Result{State: "down", Code: 503, Duration: new(12)}
+	})
+	for _, proof := range []string{"valid", "missing", "invalid"} {
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			switch proof {
+			case "valid":
+				w.Header().Set(signature, rec.Header().Get(signature))
+			case "invalid":
+				w.Header().Set(signature, mac(key, "response", []byte("different")))
+			}
+			w.WriteHeader(rec.Code)
+			w.Write(rec.Body.Bytes())
+		}))
+		j := job{rand.Text(), "bom1", "https://example.org", time.Now().UnixMilli(), 2, 500}
+		r := peer{server.URL + path, key}.send(t.Context(), server.Client(), j)
+		server.Close()
+		if proof == "valid" {
+			if r.State != "down" || r.Code != 503 || r.Detail != "HTTP 503" {
+				t.Fatalf("target failure lost: %+v", r)
+			}
+		} else if r.State != "" || r.Code != 0 {
+			t.Fatalf("%s receipt accepted", proof)
 		}
 	}
 }

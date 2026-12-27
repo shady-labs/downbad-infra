@@ -5,17 +5,28 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/shady-labs/cockblock-api/internal/radar"
 )
 
 // Radar has its own explicit publication list, independent of status-page
 // membership. Edits to the name or destination stop sharing the monitor.
-var catalog = []struct{ slug, label, url, id string }{
-	{"down-bad", "down bad gateway", "https://overline-pilot.vercel.app/", "b45b2937-b6df-40b1-bbb0-cf9bd0bd71df"},
+type catalogEntry struct{ slug, label, url, id string }
+
+// An explicit switch selects the identity BEFORE looking up monitors. A
+// missing, paused or failing apex row must never fall back to a pilot sample.
+var original = map[string]catalogEntry{
+	"down-bad": {"down-bad", "down bad gateway", "https://overline-pilot.vercel.app/", "b45b2937-b6df-40b1-bbb0-cf9bd0bd71df"},
+	"api":      {"api", "down bad API", "https://overline-pilot.vercel.app/health", "58f6cecf-d2ac-4b04-9d24-1164c565fd47"},
+	"status":   {"status", "down bad status", "https://overline-pilot.vercel.app/status/pilot", "8768465d-6e42-411c-92c9-798c789300a3"},
+}
+var catalog = []catalogEntry{
+	{"down-bad", "pninefive gateway", radar.Home.URL, radar.Home.ID},
 	{"github", "GitHub Homepage", "https://github.com/", "f5b4e195-f486-4d72-9d27-ffd024d83a89"},
 	{"cloudflare", "Cloudflare", "https://www.cloudflare.com/", "2455e219-7a84-495c-9de0-9968bb96392f"},
 	{"npm", "npm Registry", "https://registry.npmjs.org/", "84f9aaf5-112b-48f4-951b-2a97e116f575"},
-	{"api", "down bad API", "https://overline-pilot.vercel.app/health", "58f6cecf-d2ac-4b04-9d24-1164c565fd47"},
-	{"status", "down bad status", "https://overline-pilot.vercel.app/status/pilot", "8768465d-6e42-411c-92c9-798c789300a3"},
+	{"api", "pninefive API", radar.Health.URL, radar.Health.ID},
+	{"status", "pninefive status", radar.Status.URL, radar.Status.ID},
 	{"github-status", "GitHub Status API", "https://www.githubstatus.com/api/v2/status.json", "c65f0e48-d39b-4b79-8afa-410fc20fb4be"},
 	{"supabase", "Supabase", "https://supabase.com/", "13b31adf-5d36-4704-8cb8-5be2b93b1747"},
 	{"vercel", "Vercel", "https://vercel.com/", "9f59d319-8a3a-4eb1-8d44-f335f0c33ba3"},
@@ -23,29 +34,39 @@ var catalog = []struct{ slug, label, url, id string }{
 }
 
 type RadarItem struct {
-	Slug      string          `json:"slug"`
-	Name      string          `json:"name"`
-	State     string          `json:"state"`
-	Period    int             `json:"period"`
-	NextDue   int64           `json:"nextDue"`
-	Checked   *int64          `json:"checked"`
-	Samples   json.RawMessage `json:"samples"`
-	Incidents json.RawMessage `json:"incidents"`
-	Windows   json.RawMessage `json:"windows"`
+	MeasuredPath string          `json:"measuredPath,omitempty"`
+	Slug         string          `json:"slug"`
+	Name         string          `json:"name"`
+	State        string          `json:"state"`
+	Period       int             `json:"period"`
+	NextDue      int64           `json:"nextDue"`
+	Checked      *int64          `json:"checked"`
+	Samples      json.RawMessage `json:"samples"`
+	Incidents    json.RawMessage `json:"incidents"`
+	Windows      json.RawMessage `json:"windows"`
 }
 
 const radarCatalog = `WITH catalog AS (
  SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[])
  WITH ORDINALITY AS c(slug,id,label,url,position)
+ WHERE c.slug NOT IN ('down-bad','api','status')
+    OR (c.url LIKE 'https://pninefive.xyz/%') = EXISTS (
+      SELECT 1 FROM overline.runtime WHERE key='radar_apex_since' AND value>0
+    )
 )`
 
 const radarMatch = `m.workspace='pilot' AND m.id=c.id
-AND m.target=c.url AND m.name=c.label AND m.kind='http' AND NOT m.paused`
+AND m.target=c.url AND m.name=c.label AND m.kind='http' AND NOT m.paused
+AND (c.url NOT LIKE 'https://pninefive.xyz/%' OR m.region='iad1')`
 
 // Rolling slots are numbered oldest first. Include the exact window cutoff
 // in slot zero. Omit empty slots and derive totals from the same observations.
 const radarSQL = radarCatalog + `
-SELECT c.slug,c.label,m.state,m.period,m.checked,m.due,
+SELECT c.slug,c.label,CASE c.url
+ WHEN 'https://pninefive.xyz/' THEN '/'
+ WHEN 'https://pninefive.xyz/health' THEN '/health'
+ WHEN 'https://pninefive.xyz/status/pilot' THEN '/status/pilot'
+ ELSE '' END,m.state,m.period,m.checked,m.due,
  (SELECT json_agg(s ORDER BY s.time) FROM (
    SELECT time,state,latency FROM overline.checks WHERE workspace=m.workspace AND monitor=m.id
    ORDER BY time DESC LIMIT 24
@@ -81,11 +102,17 @@ ORDER BY c.position`
 
 func catalogArgs() []any {
 	var slugs, ids, labels, urls []string
-	for _, c := range catalog {
+	add := func(c catalogEntry) {
 		slugs = append(slugs, c.slug)
 		ids = append(ids, c.id)
 		labels = append(labels, c.label)
 		urls = append(urls, c.url)
+	}
+	for _, c := range catalog {
+		add(c)
+		if old, ok := original[c.slug]; ok {
+			add(old)
+		}
 	}
 	return []any{slugs, ids, labels, urls}
 }
@@ -104,7 +131,7 @@ func (db *Store) radarAt(ctx context.Context, until int64) ([]RadarItem, error) 
 	result := make([]RadarItem, 0, len(catalog))
 	for rows.Next() {
 		var item RadarItem
-		if err := rows.Scan(&item.Slug, &item.Name, &item.State, &item.Period, &item.Checked, &item.NextDue, &item.Samples, &item.Incidents, &item.Windows); err != nil {
+		if err := rows.Scan(&item.Slug, &item.Name, &item.MeasuredPath, &item.State, &item.Period, &item.Checked, &item.NextDue, &item.Samples, &item.Incidents, &item.Windows); err != nil {
 			return nil, err
 		}
 		// Rebrand only the public label after the exact stored name and target match.
