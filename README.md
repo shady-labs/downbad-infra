@@ -1,5 +1,7 @@
 # pninefive API
 
+CLI v1.1.4 uses [pninefive.xyz](https://pninefive.xyz) for new sign-ins. The command remains `downbad`. Existing saved CLI and MCP sessions stay bound to their original host.
+
 The CLI command remains `downbad`. The MCP server keeps its `down-bad` identifier. The passkey relying party, token formats, signed installer files and authorization rules stay unchanged. See [Epic #116](https://github.com/shady-labs/downbad-interface/issues/116) for rollout details.
 
 Use [pninefive.xyz](https://pninefive.xyz) for new API, MCP and email links. Accept that exact related origin for the existing hosted passkey RP. Existing CLI logins stay bound to their original destination. The [pilot status page](https://pninefive.xyz/status/pilot) and badges display pninefive for the original pilot labels while preserving stored monitor names and incident history.

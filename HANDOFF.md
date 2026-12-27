@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Distribution · 27 Dec 2026
+
+CLI v1.1.4 uses [pninefive.xyz](https://pninefive.xyz) for new sign-ins. The command remains `downbad`. Existing saved CLI and MCP sessions stay bound to their original host.
+
+See [#116](https://github.com/shady-labs/downbad-interface/issues/116). After the release commit passes master CI, publish through the signed CLI workflow. Check all six binaries and provenance before advancing SERVED_VERSION. The hosted installers remain on v1.1.3 until that separate change. Run the identity, grant, worker and installer suites with disposable data.
+
 ## pninefive rollout · 27 Dec 2026
 
 [Epic #116](https://github.com/shady-labs/downbad-interface/issues/116) · Use [pninefive.xyz](https://pninefive.xyz) for new API, MCP and email links. Accept that exact related origin for the existing hosted passkey RP. Existing CLI logins stay bound to their original destination. The [pilot status page](https://pninefive.xyz/status/pilot) and badges display pninefive for the original pilot labels while preserving stored monitor names and incident history.

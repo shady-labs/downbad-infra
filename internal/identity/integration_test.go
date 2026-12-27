@@ -166,7 +166,7 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		}
 	}
 	// Simulate a discoverable ES256 credential with user verification and no attestation.
-	t.Run("passkey", func(t *testing.T) {
+	passkey := func(t *testing.T) {
 		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		if err != nil {
 			t.Fatal(err)
@@ -230,7 +230,14 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 			}
 			body := credential(object{"clientDataJSON": encode(c), "authenticatorData": encode(flags), "signature": encode(sig), "userHandle": user})
 			cookie := login.Result().Cookies()[0]
-			request("", "/app/auth/login/verify", body, status, cookie)
+			verified := request("", "/app/auth/login/verify", body, status, cookie)
+			if status == 200 {
+				loginToken := verified.Result().Cookies()[0].Value
+				workspace := parse(request(loginToken, "/app/auth/session", nil, 200))["workspace"].(object)
+				if workspace["slug"] != slug {
+					t.Fatal("new login lost workspace access")
+				}
+			}
 			request("", "/app/auth/login/verify", body, 400, cookie)
 		}
 		token := created.Result().Cookies()[0].Value
@@ -297,7 +304,10 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		request("", "/app/auth/login/verify", assertion(parse(login), 1), 200, login.Result().Cookies()[0])
 		exec("UPDATE overline.app_sessions SET expires=0 WHERE token_hash=$1", digest(token))
 		request(token, backup+"options", object{}, 401)
-	})
+	}
+	t.Run("pilot passkey on pninefive", passkey)
+	origin = brand.Public
+	t.Run("new pninefive passkey", passkey)
 	request(ownerToken, "/app/auth/workspace/select", object{"slug": subject}, 404)
 	request(ownerToken, "/app/auth/workspace/link", object{"key": workspaceToken}, 200)
 	request(userToken, "/app/auth/workspace/link", object{"key": workspaceToken}, 409)
