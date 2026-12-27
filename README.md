@@ -1,6 +1,6 @@
 # pninefive API
 
-**Passkey sign-in across domains** · The normal prompt stays on pninefive.xyz. If the browser declines it, the web app can request a separate one-time login challenge for the original passkey site. The original window only signs that challenge. The initiating site redeems it and receives the session cookie. No existing passkey needs to be replaced.
+**Passkeys** · New signups, sign-ins and backups on [pninefive.xyz](https://pninefive.xyz/app?login) default to pninefive.xyz. Returning users can select **Use my old passkey**, then **Save passkey** to add a native credential to the same account. The old credential stays valid. [How sign-in transitions work](docs/reliability.md#native-passkeys).
 
 The [agent installer](https://pninefive.xyz/install.sh) serves signed v1.5.2. Existing hosts keep their identity and update policy.
 

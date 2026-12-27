@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Native passkeys · 27 Dec 2026
+
+Follow-up to [#116](https://github.com/shady-labs/downbad-interface/issues/116). Release this API before the web client. The public site now defaults to its own RP. The original RP remains available through explicit sign-in and backup proof. A successful original sign-in on pninefive.xyz offers optional native enrollment bound to that new session. No batch conversion or database migration. Keep the original site and related-origin policy online.
+
+Disposable TLS PostgreSQL and Chrome virtual passkeys covered new signup, legacy verification, skipping, cancellation, same-workspace upgrade and direct return. After CI, verify both challenge origins, preflight and worker. For rollback restore web first and retain the dual-RP API. Reverting to the pilot-only API would strand native-only users. See [reliability](docs/reliability.md).
+
 ## Returning-user sign-in · 27 Dec 2026
 
 Follow-up to [#116](https://github.com/shady-labs/downbad-interface/issues/116). Deploy API before web. Only the related production site can issue a login window challenge. It requires a verified assertion from the original RP and the issuing site's single-use cookie. Direct login, registration, backup and service access keep their existing verifier. No database or configuration change.

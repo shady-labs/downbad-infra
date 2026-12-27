@@ -44,7 +44,7 @@ type handler struct {
 	pool                               *pgxpool.Pool
 	origin, sessionName, challengeName string
 	secure, vercel, scheduled          bool
-	web, original                      *webauthn.WebAuthn
+	web, original, related             *webauthn.WebAuthn
 	dashboard                          func(http.ResponseWriter, *http.Request, string)
 }
 
@@ -74,18 +74,22 @@ func New(pool *pgxpool.Pool, origin string, dashboard func(http.ResponseWriter, 
 	if origin != brand.Pilot {
 		return primary, nil
 	}
-	// Same RP ID for existing authenticators, distinct verified client origins.
+	// New credentials use the public RP. Keep both old-RP prompt origins explicit.
 	// The original RP publishes the related-origin opt-in at /.well-known/webauthn.
-	related := *primary
-	related.origin = brand.Public
-	related.original = primary.web
-	related.web, err = passkeyServer(strings.ToLower(u.Hostname()), related.origin)
+	public := *primary
+	public.origin = brand.Public
+	public.original = primary.web
+	public.related, err = passkeyServer(primary.web.Config.RPID, brand.Public)
+	if err != nil {
+		return nil, err
+	}
+	public.web, err = passkeyServer(strings.TrimPrefix(brand.Public, "https://"), brand.Public)
 	if err != nil {
 		return nil, err
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Origin") == brand.Public {
-			related.ServeHTTP(w, r)
+			public.ServeHTTP(w, r)
 			return
 		}
 		primary.ServeHTTP(w, r)
@@ -247,7 +251,7 @@ func (h *handler) auth(w http.ResponseWriter, r *http.Request, token, path strin
 		return err
 	}
 	switch path {
-	case "/app/auth/passkeys/label", "/app/auth/passkeys/list", "/app/auth/passkeys/options", "/app/auth/passkeys/register", "/app/auth/passkeys/verify":
+	case "/app/auth/passkeys/window-options", "/app/auth/passkeys/label", "/app/auth/passkeys/list", "/app/auth/passkeys/options", "/app/auth/passkeys/register", "/app/auth/passkeys/verify":
 		return h.backup(w, r, token, strings.TrimPrefix(path, "/app/auth/passkeys/"), data)
 	case "/app/auth/sign-out":
 		if token != "" {
@@ -267,12 +271,17 @@ func (h *handler) auth(w http.ResponseWriter, r *http.Request, token, path strin
 	case "/app/auth/register/options":
 		return h.registrationOptions(w, r, data)
 	case "/app/auth/login/options":
-		return h.loginOptions(w, r, false)
+		return h.loginOptions(w, r, h.web)
 	case "/app/auth/login/window-options":
 		if h.original == nil {
 			return missing
 		}
-		return h.loginOptions(w, r, true)
+		return h.loginOptions(w, r, h.original)
+	case "/app/auth/login/original-options":
+		if h.related == nil {
+			return missing
+		}
+		return h.loginOptions(w, r, h.related)
 	case "/app/auth/register/verify", "/app/auth/login/verify":
 		return h.verify(w, r, data, strings.Split(path, "/")[3], token)
 	default:

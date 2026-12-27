@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Default to native pninefive.xyz credentials. Keep the original sign-in methods and offer optional session-bound enrollment after verified old-key sign-in.
+
 - Support an optional original-domain passkey prompt for returning users on pninefive.xyz. Bind verification to the issuing site and the selected prompt origin.
 
 - The [agent installer](https://pninefive.xyz/install.sh) serves signed v1.5.2. Existing hosts keep their identity and update policy.

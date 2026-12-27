@@ -174,7 +174,14 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		encode := base64.RawURLEncoding.EncodeToString
 		id := make([]byte, 32)
 		rand.Read(id)
-		rp := sha256.Sum256([]byte("overline-pilot.vercel.app"))
+		legacy := origin == brand.Pilot
+		rpName := "pninefive.xyz"
+		loginPath := "/app/auth/login/options"
+		if legacy {
+			rpName = "overline-pilot.vercel.app"
+			loginPath = "/app/auth/login/original-options"
+		}
+		rp := sha256.Sum256([]byte(rpName))
 		client := func(kind string, options object) []byte {
 			b, e := json.Marshal(object{"type": "webauthn." + kind, "challenge": options["challenge"], "origin": origin})
 			if e != nil {
@@ -187,6 +194,9 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		}
 		opts := request("", "/app/auth/register/options", object{"name": "Passkey", "handle": "pk" + prefix}, 200)
 		data := parse(opts)
+		if data["rp"].(object)["id"] != rpName {
+			t.Fatal("wrong signup RP")
+		}
 		user := data["user"].(object)["id"]
 		cose, e := cbor.Marshal(map[int]any{1: 2, 3: -7, -1: 1, -2: key.X.FillBytes(make([]byte, 32)), -3: key.Y.FillBytes(make([]byte, 32))})
 		if e != nil {
@@ -213,8 +223,8 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		// assertions and single-use challenge consumption on the new origin.
 		origin = brand.Public
 		for _, status := range []int{401, 200} {
-			login := request("", "/app/auth/login/options", object{}, 200)
-			if parse(login)["rpId"] != "overline-pilot.vercel.app" {
+			login := request("", loginPath, object{}, 200)
+			if parse(login)["rpId"] != rpName {
 				t.Fatal("passkey RP changed")
 			}
 			c := client("get", parse(login))
@@ -232,6 +242,9 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 			cookie := login.Result().Cookies()[0]
 			verified := request("", "/app/auth/login/verify", body, status, cookie)
 			if status == 200 {
+				if (parse(verified)["upgrade"] != nil) != legacy {
+					t.Fatal("unexpected upgrade prompt")
+				}
 				loginToken := verified.Result().Cookies()[0].Value
 				workspace := parse(request(loginToken, "/app/auth/session", nil, 200))["workspace"].(object)
 				if workspace["slug"] != slug {
@@ -245,7 +258,11 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		request("", backup+"list", object{}, 401)
 		request(token, backup+"delete", object{}, 404)
 		cancelled := request(token, backup+"options", object{}, 200)
-		proof := request(token, backup+"options", object{}, 200, cancelled.Result().Cookies()[0])
+		proofPath := backup + "options"
+		if legacy {
+			proofPath = backup + "window-options"
+		}
+		proof := request(token, proofPath, object{}, 200, cancelled.Result().Cookies()[0])
 		request(token, backup+"register", object{}, 400, cancelled.Result().Cookies()[0])
 		request(userToken, backup+"register", object{}, 400, proof.Result().Cookies()[0])
 		assertion := func(options object, count byte) object {
@@ -259,9 +276,19 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 			}
 			return credential(object{"clientDataJSON": encode(c), "authenticatorData": encode(flags), "signature": encode(sig), "userHandle": user})
 		}
-		reg := request(token, backup+"register", assertion(parse(proof), 2), 200, proof.Result().Cookies()[0])
+		if legacy {
+			origin = brand.Pilot
+		}
+		verifiedProof := assertion(parse(proof), 2)
+		origin = brand.Public
+		reg := request(token, backup+"register", verifiedProof, 200, proof.Result().Cookies()[0])
 		request(token, backup+"register", object{}, 400, proof.Result().Cookies()[0])
 		options := parse(reg)
+		if options["rp"].(object)["id"] != "pninefive.xyz" {
+			t.Fatal("backup did not use native RP")
+		}
+		initialKey, initialID, initialRP := key, bytes.Clone(id), rp
+		rp = sha256.Sum256([]byte("pninefive.xyz"))
 		if options["authenticatorSelection"].(object)["userVerification"] != "required" || len(options["excludeCredentials"].([]any)) != 1 {
 			t.Fatal("missing exclusion")
 		}
@@ -302,36 +329,56 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		}
 		login := request("", "/app/auth/login/options", object{}, 200)
 		request("", "/app/auth/login/verify", assertion(parse(login), 1), 200, login.Result().Cookies()[0])
-		// An original-site assertion finishes only a window challenge issued
-		// and redeemed by pninefive. It must not broaden normal sign-in.
-		const win = "/app/auth/login/window-options"
-		const verify = "/app/auth/login/verify"
-		origin = brand.Pilot
-		request("", win, object{}, 404)
-		for _, tc := range []struct {
-			options, prompt, finish string
-			status                  int
-		}{
-			{"/app/auth/login/options", brand.Pilot, brand.Public, 401},
-			{win, brand.Public, brand.Public, 401},
-			{win, brand.Pilot, brand.Pilot, 400},
-			{win, brand.Pilot, brand.Public, 200},
-		} {
-			origin = brand.Public
-			attempt := request("", tc.options, object{}, 200)
-			cookie := attempt.Result().Cookies()[0]
-			origin = tc.prompt
-			proof := assertion(parse(attempt), 2)
-			origin = tc.finish
-			result := request("", verify, proof, tc.status, cookie)
-			if tc.status == 200 {
-				session := parse(request(result.Result().Cookies()[0].Value, "/app/auth/session", nil, 200))
-				if session["workspace"].(object)["slug"] != slug {
-					t.Fatal("passkey window lost existing workspace")
+		// Reuse the original credential after adding and using a native backup.
+		if legacy {
+			key, id, rp = initialKey, initialID, initialRP
+			// An original-site assertion finishes only a window challenge issued
+			// and redeemed by pninefive. It must not broaden normal sign-in.
+			const win = "/app/auth/login/window-options"
+			const verify = "/app/auth/login/verify"
+			origin = brand.Pilot
+			request("", win, object{}, 404)
+			for _, tc := range []struct {
+				options, prompt, finish string
+				status                  int
+			}{
+				{"/app/auth/login/options", brand.Pilot, brand.Public, 401},
+				{"/app/auth/login/options", brand.Public, brand.Public, 401},
+				{win, brand.Public, brand.Public, 401},
+				{win, brand.Pilot, brand.Pilot, 400},
+				{win, brand.Pilot, brand.Public, 200},
+			} {
+				origin = brand.Public
+				attempt := request("", tc.options, object{}, 200)
+				cookie := attempt.Result().Cookies()[0]
+				origin = tc.prompt
+				proof := assertion(parse(attempt), 3)
+				origin = tc.finish
+				result := request("", verify, proof, tc.status, cookie)
+				if tc.status == 200 {
+					offer := parse(result)["upgrade"].(object)
+					if offer["rp"].(object)["id"] != "pninefive.xyz" || offer["user"].(object)["id"] != user {
+						t.Fatal("upgrade changed the RP or user")
+					}
+					cookies := result.Result().Cookies()
+					current := cookies[0].Value
+					// Wrong session cannot use the challenge. Failure consumes it
+					// without signing the user out or deleting their old passkey.
+					request(userToken, backup+"verify", object{}, 400, cookies[1])
+					request(current, backup+"verify", object{}, 400, cookies[1])
+					request(current, backup+"verify", object{}, 400, cookies[1])
+					session := parse(request(current, "/app/auth/session", nil, 200))
+					if session["workspace"].(object)["slug"] != slug {
+						t.Fatal("passkey window lost existing workspace")
+					}
 				}
+				origin = brand.Public
+				request("", verify, proof, 400, cookie)
 			}
+			origin = brand.Pilot
+			original := request("", "/app/auth/login/options", object{}, 200)
+			request("", verify, assertion(parse(original), 4), 200, original.Result().Cookies()[0])
 			origin = brand.Public
-			request("", verify, proof, 400, cookie)
 		}
 		exec("UPDATE overline.app_sessions SET expires=0 WHERE token_hash=$1", digest(token))
 		request(token, backup+"options", object{}, 401)

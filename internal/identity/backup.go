@@ -20,7 +20,16 @@ import (
 
 // Backup ceremonies never create or rotate sessions and are distinct from login
 // and signup. Recheck the original session inside the final write transaction.
+// Only called after a successful legacy login, never an HTTP route.
+func (h *handler) offerUpgrade(w http.ResponseWriter, r *http.Request, token string) error {
+	return h.passkeyFlow(w, r, token, "", nil, true)
+}
+
 func (h *handler) backup(w http.ResponseWriter, r *http.Request, token, step string, data []byte) error {
+	return h.passkeyFlow(w, r, token, step, data, false)
+}
+
+func (h *handler) passkeyFlow(w http.ResponseWriter, r *http.Request, token, step string, data []byte, upgrade bool) error {
 	ctx := r.Context()
 	if token == "" {
 		return signedOut
@@ -60,9 +69,21 @@ func (h *handler) backup(w http.ResponseWriter, r *http.Request, token, step str
 		apihttp.DashboardJSON(w, 200, object{"ok": true})
 		return nil
 	}
-	binding := object{"session": session, "user": user.ID}
-	if step == "options" {
-		opts, sd, err := h.web.BeginDiscoverableLogin()
+	binding := struct {
+		Session string `json:"session"`
+		User    string `json:"user"`
+		loginBinding
+	}{session, user.ID, h.binding(h.web)}
+	if step == "options" || step == "window-options" {
+		prompt := h.web
+		if step == "window-options" {
+			if h.original == nil {
+				return missing
+			}
+			prompt = h.original
+			binding.loginBinding = h.binding(prompt)
+		}
+		opts, sd, err := prompt.BeginDiscoverableLogin()
 		if err != nil {
 			return err
 		}
@@ -95,20 +116,45 @@ func (h *handler) backup(w http.ResponseWriter, r *http.Request, token, step str
 		apihttp.DashboardJSON(w, 200, object{"passkeys": keys})
 		return nil
 	}
+	beginCreate := func() error {
+		if len(keys) >= 8 {
+			return fail(409, "Eight passkeys already saved.")
+		}
+		opts, sd, err := h.web.BeginRegistration(user, webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired), webauthn.WithCredentialParameters(algorithms()), webauthn.WithExclusions(exclude))
+		if err != nil {
+			return err
+		}
+		var options any = opts.Response
+		if upgrade {
+			options = object{"ok": true, "upgrade": opts.Response}
+		}
+		return h.issueChallenge(w, r, "backup_create", sd.Challenge, options, binding)
+	}
+
+	if upgrade {
+		return beginCreate()
+	}
+	var issued loginBinding
 	kind := "backup_proof"
 	if step == "verify" {
 		kind = "backup_create"
 	}
 	var challenge string
-	err = h.pool.QueryRow(ctx, `DELETE FROM overline.app_challenges WHERE token_hash=$1 AND kind=$2 AND expires>$3 AND context->>'session'=$4 AND context->>'user'=$5 RETURNING challenge`, digest(cookie(r, h.challengeName)), kind, time.Now().UnixMilli(), session, user.ID).Scan(&challenge)
+	err = h.pool.QueryRow(ctx, `DELETE FROM overline.app_challenges WHERE token_hash=$1 AND kind=$2 AND expires>$3 AND context->>'session'=$4 AND context->>'user'=$5 RETURNING challenge,context`, digest(cookie(r, h.challengeName)), kind, time.Now().UnixMilli(), session, user.ID).Scan(&challenge, &issued)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fail(400, "This backup request expired. Start again.")
 	}
 	if err != nil {
 		return err
 	}
+	prompt, err := h.verifier(issued)
+	if err != nil {
+		return err
+	}
 	if step == "register" {
-		key, next, err := h.assertAccount(ctx, data, challenge)
+		verifier := *h
+		verifier.web = prompt
+		key, next, err := verifier.assertAccount(ctx, data, challenge)
 		if err != nil {
 			return err
 		}
@@ -122,19 +168,18 @@ func (h *handler) backup(w http.ResponseWriter, r *http.Request, token, step str
 		if tag.RowsAffected() != 1 {
 			return fail(409, "Passkey changed. Start again.")
 		}
-		opts, sd, err := h.web.BeginRegistration(user, webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired), webauthn.WithCredentialParameters(algorithms()), webauthn.WithExclusions(exclude))
-		if err != nil {
-			return err
-		}
-		return h.issueChallenge(w, r, "backup_create", sd.Challenge, opts.Response, binding)
+		return beginCreate()
+	}
+	if issued.Window {
+		return fail(400, "Invalid registration request.")
 	}
 	invalid := fail(400, "Backup passkey could not be verified. Start again.")
 	parsed, err := protocol.ParseCredentialCreationResponseBytes(data)
 	if err != nil {
 		return invalid
 	}
-	sd := webauthn.SessionData{Challenge: challenge, UserID: user.WebAuthnID(), UserVerification: protocol.VerificationRequired, RelyingPartyID: h.web.Config.RPID, CredParams: algorithms()}
-	cred, err := h.web.CreateCredential(user, sd, parsed)
+	sd := webauthn.SessionData{Challenge: challenge, UserID: user.WebAuthnID(), UserVerification: protocol.VerificationRequired, RelyingPartyID: prompt.Config.RPID, CredParams: algorithms()}
+	cred, err := prompt.CreateCredential(user, sd, parsed)
 	if err != nil || !bytes.Equal(cred.ID, parsed.RawID) || base64.RawURLEncoding.EncodeToString(cred.ID) != parsed.ID {
 		return invalid
 	}
