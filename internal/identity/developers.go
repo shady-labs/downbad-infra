@@ -67,8 +67,22 @@ func collect(ctx context.Context, tx pgx.Tx, query string, slug string) ([]objec
 }
 
 func developerOverview(ctx context.Context, tx pgx.Tx, slug string) (object, error) {
-	keys, err := collect(ctx, tx, `SELECT `+keyFields+` FROM overline.developer_keys WHERE workspace=$1
-  ORDER BY (revoked IS NULL AND expires > (extract(epoch from now())*1000)::bigint) DESC,created DESC,id LIMIT 100`, slug)
+	// Only completed MCP tool calls count. A key read or tools/list handshake
+	// cannot establish tool use. Bound the overview to the indexed workspace
+	// history window rather than scanning a month of events per credential.
+	keys, err := collect(ctx, tx, `WITH recent AS (
+    SELECT key_id,tool,created,id,decision,outcome FROM overline.assistant_events
+    WHERE workspace=$1 AND created>=(extract(epoch from now())*1000)::bigint-2592000000
+    ORDER BY created DESC,id DESC LIMIT 1000
+  ), latest AS (
+    SELECT DISTINCT ON (key_id) key_id,tool,created FROM recent
+    WHERE decision='allow' AND outcome='success'
+    ORDER BY key_id,created DESC,id DESC
+  )
+  SELECT k.*,l.tool AS "lastTool",l.created AS "lastToolAt"
+    FROM (SELECT `+keyFields+` FROM overline.developer_keys WHERE workspace=$1) k
+    LEFT JOIN latest l ON l.key_id=k.id
+    ORDER BY (k.revoked IS NULL AND k.expires > (extract(epoch from now())*1000)::bigint) DESC,k.created DESC,k.id LIMIT 100`, slug)
 	if err != nil {
 		return nil, err
 	}

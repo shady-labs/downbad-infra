@@ -19,7 +19,7 @@ type reader struct {
 }
 
 const columns = `m.id,m.name,m.kind,CASE WHEN m.kind='http' THEN m.region ELSE '' END,m.coverage_gap,m.target,m.state,m.period,m.timeout,m.slow,
-	m.threshold,m.published,m.paused,m.checked,m.created,CASE WHEN m.kind='heartbeat' THEN m.heartbeat END,
+	m.threshold,m.failures,m.published,m.paused,m.checked,m.created,CASE WHEN m.kind='heartbeat' THEN m.heartbeat END,
  CASE WHEN w.page_enabled AND m.published THEN
    CASE WHEN c.id IS NULL THEN 'status' ELSE 'both' END
  WHEN c.id IS NOT NULL THEN 'radar' ELSE 'private' END`
@@ -38,7 +38,7 @@ func scanMonitor(row scanner, includeRecent bool) (monitorapi.Monitor, error) {
 	var recent []byte
 	fields := []any{
 		&item.ID, &item.Name, &item.Type, &item.Region, &item.CoverageGap, &item.Target, &item.Status, &item.IntervalSeconds,
-		&item.TimeoutSeconds, &item.SlowMS, &item.FailureThreshold, &item.Published, &item.Paused,
+		&item.TimeoutSeconds, &item.SlowMS, &item.FailureThreshold, &item.ConsecutiveFailures, &item.Published, &item.Paused,
 		&item.CheckedAt, &item.CreatedAt, &heartbeat, &item.Visibility,
 	}
 	if includeRecent {
@@ -74,7 +74,7 @@ func (r reader) List(_ context.Context, recent int) ([]monitorapi.Monitor, error
 		fields += ", history.samples"
 		source += ` CROSS JOIN LATERAL (
  SELECT COALESCE(json_agg(h ORDER BY h.time DESC), '[]'::json) AS samples
- FROM (SELECT time,state,latency FROM overline.checks
+ FROM (SELECT time,state,latency,CASE WHEN time=m.checked AND state='down' THEN detail ELSE '' END AS detail FROM overline.checks
  WHERE workspace=m.workspace AND monitor=m.id ORDER BY time DESC LIMIT $6) h
  ) history`
 		args = append(args, recent)

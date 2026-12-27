@@ -50,7 +50,7 @@ func reserve(ctx context.Context, tx pgx.Tx, workspace string, now time.Time, wa
 	return take, err
 }
 
-const eligible = `((o.event='verify' AND NOT r.verified AND o.rule IS NULL)
+const eligible = `((o.event='verify' AND NOT r.verified AND r.stopped_at IS NULL AND o.rule IS NULL)
      OR (r.verified AND o.event<>'verify' AND EXISTS (
         SELECT 1 FROM overline.email_rules e JOIN overline.email_targets t ON t.workspace=e.workspace AND t.rule=e.id
         WHERE e.workspace=o.workspace AND e.id=o.rule AND t.recipient=r.id AND e.enabled AND (
@@ -115,6 +115,12 @@ func (s *Sender) Claim(ctx context.Context, db *pgxpool.Pool, workspace string, 
 			if d.event == "verify" {
 				sum := sha256.Sum256([]byte(s.verificationToken(workspace, d.id)))
 				_, err = tx.Exec(ctx, `UPDATE overline.email_recipients SET token_hash=$3, expires=$4 WHERE workspace=$1 AND id=$2 AND NOT verified`, workspace, d.recipient, hex.EncodeToString(sum[:]), d.created+verificationLifetime.Milliseconds())
+				if err != nil {
+					return err
+				}
+			} else {
+				sum := sha256.Sum256([]byte(s.stopToken(workspace, d.recipient)))
+				_, err = tx.Exec(ctx, "UPDATE overline.email_recipients SET stop_hash=$3 WHERE workspace=$1 AND id=$2 AND verified AND stop_hash IS DISTINCT FROM $3", workspace, d.recipient, hex.EncodeToString(sum[:]))
 				if err != nil {
 					return err
 				}

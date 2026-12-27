@@ -1,5 +1,13 @@
 # down bad API handoff
 
+## Workspace review · 27 Dec 2026
+
+**API first.** The interface needs migration 024 and the recipient preview and stop routes. Recipient decisions are explicit, and queued mail is cancelled on opt-out. Verify the delivery ID of the specific test. Recheck [the PRs](https://github.com/shady-labs/downbad-infra/pulls?q=is%3Apr+audit) for release evidence. Preserve stop routes and the schema on rollback. See [recipient safeguards](docs/reliability.md#email-recipients).
+
+**Integration.** The private list separates probe failure count and evidence from the monitor decision. Infrastructure uses the locked server name on creation. Reusing an endpoint leaves names and links alone. The credential view shows bounded tool activity. Keep assistant grants separate from host monitoring. [Agent #43](https://github.com/shady-labs/downbad-agent/pull/43) shipped v1.5.1. Its new installer and signed manifest passed independent verification. [Skills #34](https://github.com/shady-labs/downbad-skills/pull/34) follows the interface.
+
+**Verification and release.** Local race tests, CLI builds for all six targets, installer checks, disposable database flows and the browser integration rehearsal cover the release. Use the latest PR for the final migration, previous-binary, hosted CI and production results. After green master CI publish and verify the signed CLI v1.1.3 before changing the served installer from v1.1.2. Recheck the production SHA and worker after 90 seconds. No live recipient tests or existing monitor edits required.
+
 ## Admin reports · 27 Dec 2026
 
 Release candidate for [web Reports](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md#admin-reports). Deploy API first. Migration 023 adds a read-only runtime archive in the private schema. The admin transaction gates metadata, documents and individual images. The archive follows fresh platform sessions and stays outside workspace visits and bearer routes.
@@ -18,7 +26,7 @@ The worker stores [optional timing fields](README.md#monitor-webhook-timing) in 
 
 Go module verification, vet, the race suite on disposable TLS PostgreSQL, the isolated worker suite and the local preview build passed. The tests cover a delayed retry, a degraded recovery, zero readings, a missing incident and a clock moving backwards. The combined race and worker suites also passed with the UX changes. A merge check against [#134](https://github.com/shady-labs/downbad-infra/pull/134) at `d02cc3d` was clean on top of [Admin Reports](https://github.com/shady-labs/downbad-infra/pull/133). The only difference from the tested combination was CLI release documentation.
 
-Branch `feat/webhook-timing` is for review. No production rollout yet. Check the PR for CI and preview results. Before release, confirm a disposable receiver accepts the optional fields. Rolling back the API stops new fields on future events. Already queued deliveries retain their original payload.
+Reconciled the branch with master after UX #134 merged. The prior combined tests covered the resulting code. Fresh CI and a hosted preview are tracked in [PR #135](https://github.com/shady-labs/downbad-infra/pull/135). Production rollout is pending. Before release, confirm a disposable receiver accepts the optional fields. Rolling back the API stops new fields on future events. Already queued deliveries retain their original payload.
 
 ## Workspace UX audit · 27 Dec 2026
 

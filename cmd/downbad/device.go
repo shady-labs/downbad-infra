@@ -92,8 +92,23 @@ func (c *client) bridge(in io.Reader, out io.Writer) error {
 			continue
 		}
 		var line bytes.Buffer
-		if err != nil || resp.StatusCode != 200 || json.Compact(&line, data) != nil {
-			return errors.New("MCP unavailable. Check downbad login --mcp")
+		if resp.StatusCode != http.StatusOK {
+			switch resp.StatusCode {
+			case http.StatusUnauthorized:
+				return errors.New("MCP authorization expired or invalid. Run downbad login --mcp")
+			case http.StatusForbidden:
+				return errors.New("MCP permission denied. Review the connected workspace and granted permissions")
+			case http.StatusTooManyRequests:
+				return errors.New("MCP rate limit reached. Wait before retrying")
+			default:
+				if resp.StatusCode >= 500 {
+					return errors.New("MCP temporarily unavailable. Retry later")
+				}
+				return errors.New("MCP request rejected. Check the client configuration")
+			}
+		}
+		if err != nil || json.Compact(&line, data) != nil {
+			return errors.New("MCP returned an unreadable response. Retry later")
 		}
 		if _, err = fmt.Fprintln(out, line.String()); err != nil {
 			return err

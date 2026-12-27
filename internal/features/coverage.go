@@ -91,6 +91,11 @@ func (q *request) applyCoverage(server, name, target string, expected *string, c
 	}
 	created := id == ""
 	if created {
+		// Dashboard setup uses the locked server name. Combined enrollment
+		// retains its approved endpoint label.
+		if expected == nil {
+			v.name = current
+		}
 		q.values = object{"type": v.kind, "name": v.name, "target": v.target}
 		r, err := q.createMonitor()
 		if err != nil {
