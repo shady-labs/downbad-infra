@@ -2,9 +2,15 @@
 
 ## Distribution · 27 Dec 2026
 
+The [shell and Windows installers](https://pninefive.xyz/docs#cli) select the [attested CLI v1.1.4](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.4). The previous executable is saved on upgrade.
+
+The six binary checksums, GitHub digests, master SHA and workflow provenance were verified. Both local and hosted-origin tests passed on disposable PostgreSQL, including approval and revocation. Run the signed install, upgrade and reinstall matrix from a test/published-cli branch on every served CLI bump. Verify runtime preflight, installer URLs and worker after merging. Restore the previous served pin if needed.
+
+## Distribution · 27 Dec 2026
+
 CLI v1.1.4 uses [pninefive.xyz](https://pninefive.xyz) for new sign-ins. The command remains `downbad`. Existing saved CLI and MCP sessions stay bound to their original host.
 
-See [#116](https://github.com/shady-labs/downbad-interface/issues/116). After the release commit passes master CI, publish through the signed CLI workflow. Check all six binaries and provenance before advancing SERVED_VERSION. The hosted installers remain on v1.1.3 until that separate change. Run the identity, grant, worker and installer suites with disposable data.
+See [#116](https://github.com/shady-labs/downbad-interface/issues/116). After the release commit passes master CI, publish through the signed CLI workflow. Check all six binaries and provenance before advancing SERVED_VERSION. The promotion above supersedes the original v1.1.3 pin. Run the identity, grant, worker and installer suites with disposable data.
 
 ## pninefive rollout · 27 Dec 2026
 

@@ -1,5 +1,7 @@
 # pninefive API
 
+The [shell and Windows installers](https://pninefive.xyz/docs#cli) select the [attested CLI v1.1.4](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.4). The previous executable is saved on upgrade.
+
 CLI v1.1.4 uses [pninefive.xyz](https://pninefive.xyz) for new sign-ins. The command remains `downbad`. Existing saved CLI and MCP sessions stay bound to their original host.
 
 The CLI command remains `downbad`. The MCP server keeps its `down-bad` identifier. The passkey relying party, token formats, signed installer files and authorization rules stay unchanged. See [Epic #116](https://github.com/shady-labs/downbad-interface/issues/116) for rollout details.
@@ -74,7 +76,7 @@ New checks are due immediately, then run every two minutes in self-serve workspa
 
 ### CLI releases
 
-The [shell and PowerShell installers](docs/cli.md) select [CLI v1.1.3](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.3). Rerun the installer to upgrade an existing CLI, then check `downbad version`. No agent reinstall or new sign-in is required for this update. The MCP bridge now distinguishes invalid credentials from permission errors, throttling and temporary failures.
+The [shell and PowerShell installers](docs/cli.md) select [CLI v1.1.4](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.4). Rerun the installer to upgrade an existing CLI, then check `downbad version`. No agent reinstall or new sign-in is required for this update. The MCP bridge now distinguishes invalid credentials from permission errors, throttling and temporary failures.
 
 [VERSION](internal/cliinstall/VERSION) selects the next CLI build. [SERVED_VERSION](internal/cliinstall/SERVED_VERSION) controls both hosted installers and their availability checks. Only promote a version after [release verification](docs/cli.md#verified-installation-and-recovery). Existing CLI installations never update automatically.
 
