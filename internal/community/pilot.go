@@ -24,11 +24,15 @@ import (
 )
 
 const (
-	Prefix   = "/v1/community/"
-	Origin   = "https://pninefive.xyz"
-	Policy   = "delhi-1"
-	cookie   = "__Host-p95pilot"
-	lifetime = 45
+	Prefix        = "/v1/community/"
+	Origin        = "https://pninefive.xyz"
+	Policy        = "delhi-1"
+	ongoingPolicy = "delhi-ongoing-1"
+	ongoingStop   = 253402300799 // sentinel for an open-ended grant, see migration 031
+	browserTTL    = 48 * 3600
+	inviteTTL     = 900
+	cookie        = "__Host-p95pilot"
+	lifetime      = 45
 )
 
 type Pilot struct {
@@ -46,15 +50,16 @@ func New(pool *pgxpool.Pool) *Pilot {
 }
 
 type slot struct {
-	guided, redeemed               bool
-	revision, locator, heldFrom    string
-	pairUntil                      int64
-	reserved, limit                int
-	enabled                        bool
-	next                           int64
-	device, state, session, policy string
-	expires, stop, lastPoll        int64
-	start, end                     int
+	guided, redeemed, promotionPending bool
+	revokedAt                          int64
+	revision, locator, heldFrom        string
+	pairUntil                          int64
+	reserved, limit                    int
+	enabled                            bool
+	next                               int64
+	device, state, session, policy     string
+	expires, stop, lastPoll            int64
+	start, end                         int
 }
 
 var b64 = base64.RawURLEncoding.Strict()
@@ -81,7 +86,7 @@ type response struct {
 func status(code int) response { return response{code: code} }
 func reply(w http.ResponseWriter, res response) {
 	if res.session != "" {
-		c := &http.Cookie{Name: cookie, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, Value: res.session, MaxAge: 48 * 3600}
+		c := &http.Cookie{Name: cookie, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, Value: res.session, MaxAge: browserTTL}
 		if res.session == "-" {
 			c.Value = ""
 			c.MaxAge = -1
@@ -104,7 +109,7 @@ func (p *Pilot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.EscapedPath(), Prefix)
 	browser := strings.HasPrefix(path, "browser/")
 	// A key alone cannot open the pilot. Only the operator can create a slot.
-	if !browser && (len(p.key) == 0 || path != "poll" && path != "result" && path != "pair") {
+	if !browser && (len(p.key) == 0 || path != "poll" && path != "result" && path != "pair" && path != "mode") {
 		reply(w, status(404))
 		return
 	}
@@ -161,7 +166,7 @@ func lockSlot(ctx context.Context, tx pgx.Tx) (slot, error) {
 	if err := tx.QueryRow(ctx, "SELECT enabled,next_at FROM overline.community_gate WHERE slot FOR UPDATE").Scan(&s.enabled, &s.next); err != nil {
 		return s, err
 	}
-	err := tx.QueryRow(ctx, "SELECT device,state,session_id,policy,expires,stop_at,last_poll,start_hour,end_hour,guided,invite_hash IS NULL,revision::text,locator,pair_until,held_from,reserved_kib,limit_mib FROM overline.community_host WHERE slot FOR UPDATE").Scan(&s.device, &s.state, &s.session, &s.policy, &s.expires, &s.stop, &s.lastPoll, &s.start, &s.end, &s.guided, &s.redeemed, &s.revision, &s.locator, &s.pairUntil, &s.heldFrom, &s.reserved, &s.limit)
+	err := tx.QueryRow(ctx, "SELECT device,state,session_id,policy,expires,stop_at,last_poll,start_hour,end_hour,guided,invite_hash IS NULL,revision::text,locator,pair_until,held_from,reserved_kib,limit_mib,promotion_pending,revoked_at FROM overline.community_host WHERE slot FOR UPDATE").Scan(&s.device, &s.state, &s.session, &s.policy, &s.expires, &s.stop, &s.lastPoll, &s.start, &s.end, &s.guided, &s.redeemed, &s.revision, &s.locator, &s.pairUntil, &s.heldFrom, &s.reserved, &s.limit, &s.promotionPending, &s.revokedAt)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return s, err
 	}
@@ -170,6 +175,22 @@ func lockSlot(ctx context.Context, tx pgx.Tx) (slot, error) {
 func cancelOpen(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, "UPDATE overline.community_jobs SET cancelled=true WHERE measured IS NULL AND NOT cancelled")
 	return err
+}
+func (s slot) ongoing() bool { return s.guided && s.stop == ongoingStop }
+func (s slot) acceptedPolicy() string {
+	if s.ongoing() {
+		return ongoingPolicy
+	}
+	return Policy
+}
+func (s slot) visibleStop() int64 {
+	if s.ongoing() {
+		return 0
+	}
+	return s.stop
+}
+func (s slot) sessionExpires() int64 {
+	return min(s.stop+86400, s.expires-inviteTTL+browserTTL)
 }
 func (s *slot) window(t int64) bool {
 	hour := time.Unix(t, 0).UTC().Add(330 * time.Minute).Hour()
@@ -180,7 +201,7 @@ func (s *slot) due(now int64) int64 {
 		return 0
 	}
 	t := max(s.next, now)
-	for t+lifetime < s.stop {
+	for t+lifetime < s.stop && t <= now+86400 {
 		if s.window(t) && s.window(t+lifetime) {
 			return t
 		}

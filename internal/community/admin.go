@@ -11,6 +11,7 @@ import (
 // transaction as the audit insert. Browser sessions and worker keys never get
 // access to this path.
 type adminCommand struct {
+	SkipTrial bool   `json:"skipTrial"`
 	Action    string `json:"action"`
 	Revision  string `json:"revision"`
 	Stop      int64  `json:"stop"`
@@ -34,6 +35,11 @@ func (s slot) phase(now int64) string {
 	}
 }
 
+func (s slot) canPromote(now int64, ready bool) bool {
+	phase := s.phase(now)
+	return ready && s.guided && !s.ongoing() && !s.promotionPending &&
+		(phase == "active" || phase == "paused" || phase == "held") && s.session != "" && now < s.sessionExpires()
+}
 func (s slot) version() string {
 	if s.revision == "" {
 		return "empty"
@@ -49,7 +55,7 @@ func (s slot) change(ctx context.Context, tx pgx.Tx, now int64, c adminCommand, 
 	}
 	phase := s.phase(now)
 	live := phase == "active" || phase == "paused"
-	if c.Action != "invite" && (c.Confirmed || c.Stop != 0) {
+	if c.Action != "invite" && (c.Confirmed && c.Action != "promote" || c.Stop != 0 || c.SkipTrial) {
 		return "", ErrInput
 	}
 	switch c.Action {
@@ -57,15 +63,30 @@ func (s slot) change(ctx context.Context, tx pgx.Tx, now int64, c adminCommand, 
 		if !ready || phase != "empty" || s.enabled {
 			return "", ErrTransition
 		}
-		if !c.Confirmed || c.Stop <= now+900 || c.Stop > now+86400 {
+		if !c.Confirmed || c.SkipTrial && c.Stop != 0 || c.Stop != 0 && (c.Stop <= now+inviteTTL || c.Stop > now+86400) {
 			return "", ErrInput
 		}
+		if c.SkipTrial {
+			c.Stop = ongoingStop
+		} else if c.Stop == 0 {
+			c.Stop = now + 86400
+		}
 		code := token(32)
-		if _, err := tx.Exec(ctx, "INSERT INTO overline.community_host(slot,device,state,invite_hash,expires,stop_at,guided) VALUES(true,'unbound','invited',$1,$2,$3,true)", digest(code), now+900, c.Stop); err != nil {
+		if _, err := tx.Exec(ctx, "INSERT INTO overline.community_host(slot,device,state,invite_hash,expires,stop_at,guided) VALUES(true,'unbound','invited',$1,$2,$3,true)", digest(code), now+inviteTTL, c.Stop); err != nil {
 			return "", err
 		}
 		_, err := tx.Exec(ctx, "UPDATE overline.community_gate SET enabled=true WHERE slot")
 		return code, err
+	case "promote":
+		if !c.Confirmed {
+			return "", ErrInput
+		}
+		if !s.canPromote(now, ready) {
+			return "", ErrTransition
+		}
+		// An offer alone leaves the grant, outstanding jobs and deadline intact.
+		_, err := tx.Exec(ctx, "UPDATE overline.community_host SET promotion_pending=true,revision=gen_random_uuid() WHERE slot")
+		return "", err
 	case "pause":
 		if !live {
 			return "", ErrTransition
@@ -86,6 +107,7 @@ func (s slot) change(ctx context.Context, tx pgx.Tx, now int64, c adminCommand, 
 			return "", ErrTransition
 		}
 		s.state, s.heldFrom = "revoked", ""
+		s.revokedAt = now
 		if _, err := tx.Exec(ctx, "UPDATE overline.community_gate SET enabled=false WHERE slot"); err != nil {
 			return "", err
 		}
@@ -97,7 +119,7 @@ func (s slot) change(ctx context.Context, tx pgx.Tx, now int64, c adminCommand, 
 	default:
 		return "", ErrInput
 	}
-	if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET state=$1,held_from=$2,revision=gen_random_uuid(),invite_hash=NULL,locator='',pair_until=0 WHERE slot", s.state, s.heldFrom); err != nil {
+	if _, err := tx.Exec(ctx, "UPDATE overline.community_host SET state=$1,held_from=$2,revoked_at=$3,promotion_pending=promotion_pending AND $1 IN ('active','paused'),revision=gen_random_uuid(),invite_hash=NULL,locator='',pair_until=0 WHERE slot", s.state, s.heldFrom, s.revokedAt); err != nil {
 		return "", err
 	}
 	return "", cancelOpen(ctx, tx)
@@ -142,12 +164,17 @@ func (p *Pilot) Admin(ctx context.Context, tx pgx.Tx, raw []byte) (map[string]an
 		return nil, "", err
 	}
 	result := map[string]any{
-		"state": v.State, "revision": s.version(), "ready": ready, "expires": s.expires, "stop": s.stop, "start": v.Start, "end": v.End,
+		"state": v.State, "revision": s.version(), "ready": ready, "expires": v.Expires, "stop": v.Stop,
+		"ongoing": v.Ongoing, "guided": v.Guided, "promotionPending": v.PromotionPending,
+		"canPromote": s.canPromote(now, ready), "start": v.Start, "end": v.End,
 		"lastAttempt": v.LastAttempt, "lastSuccess": v.LastSuccess, "next": v.Next,
 		"accepted": v.Accepted, "issued": issued, "failed": failed, "recent": v.Recent,
 	}
 	if code != "" {
 		result["invite"] = code
+	}
+	if c.SkipTrial {
+		return result, "invite ongoing", nil
 	}
 	return result, c.Action, nil
 }

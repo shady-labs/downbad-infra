@@ -12,6 +12,14 @@ type envelope struct {
 	Payload   string `json:"payload"`
 	Signature string `json:"signature"`
 }
+type hostingMode struct {
+	Version int    `json:"v"`
+	Type    string `json:"type"`
+	Device  string `json:"device"`
+	Nonce   string `json:"nonce"`
+	Issued  int64  `json:"issued"`
+	Ongoing bool   `json:"ongoing"`
+}
 type assignment struct {
 	Version int    `json:"v"`
 	Type    string `json:"type"`
@@ -45,7 +53,7 @@ func signed(raw []byte, path string) (request, bool) {
 	if !ok || !valid || err != nil || !ed25519.Verify(device, data, signature) || !strict(data, &req) || req.Device != env.Device || req.Type != path || req.Version != 1 {
 		return req, false
 	}
-	if path == "poll" || path == "pair" {
+	if path == "poll" || path == "pair" || path == "mode" {
 		_, ok = decode(req.Nonce, 16)
 		return req, ok && req.Limit == 0 && req.Reserved == 0 && req.ID == "" && req.reading == (reading{At: req.At})
 	}
@@ -73,18 +81,21 @@ func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, 
 	}
 	// Unknown public keys cannot contend for a lease or inflate host counters.
 	var known bool
-	if err := p.pool.QueryRow(ctx, "SELECT EXISTS(SELECT FROM overline.community_host WHERE device=$1 AND policy=$2)", req.Device, Policy).Scan(&known); err != nil {
+	if err := p.pool.QueryRow(ctx, "SELECT EXISTS(SELECT FROM overline.community_host WHERE device=$1 AND policy IN ($2,$3))", req.Device, Policy, ongoingPolicy).Scan(&known); err != nil {
 		return response{}, err
 	}
 	if !known {
 		return status(403), nil
 	}
 	return p.locked(ctx, func(tx pgx.Tx, s *slot, now int64) (response, error) {
-		if !s.enabled || s.device != req.Device || s.policy != Policy || (s.state != "active" && s.state != "paused") || now >= s.stop {
+		if !s.enabled || s.device != req.Device || s.policy != s.acceptedPolicy() || (s.state != "active" && s.state != "paused") || now >= s.stop {
 			return status(410), nil
 		}
 		if req.At < now-30 || req.At > now+30 {
 			return refused(ctx, tx)
+		}
+		if path == "mode" {
+			return p.issue(hostingMode{1, "mode", req.Device, req.Nonce, now, s.ongoing()})
 		}
 		if path == "result" {
 			if s.heldFrom != "" || s.state != "active" || !s.window(now) {
@@ -124,12 +135,16 @@ func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, 
 		if _, err := tx.Exec(ctx, "INSERT INTO overline.community_jobs(id,device,issued)VALUES($1,$2,$3)", job.ID, s.device, now); err != nil {
 			return response{}, err
 		}
-		payload, err := json.Marshal(job)
-		if err != nil {
-			return response{}, err
-		}
-		return response{200, envelope{Payload: b64.EncodeToString(payload), Signature: b64.EncodeToString(ed25519.Sign(p.key, payload))}, ""}, nil
+		return p.issue(job)
 	})
+}
+
+func (p *Pilot) issue(value any) (response, error) {
+	payload, err := json.Marshal(value)
+	if err != nil {
+		return response{}, err
+	}
+	return response{200, envelope{Payload: b64.EncodeToString(payload), Signature: b64.EncodeToString(ed25519.Sign(p.key, payload))}, ""}, nil
 }
 func refused(ctx context.Context, tx pgx.Tx) (response, error) {
 	_, err := tx.Exec(ctx, "UPDATE overline.community_gate SET refused=refused+1 WHERE slot")

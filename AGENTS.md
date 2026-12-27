@@ -2,7 +2,7 @@
 
 ## Community probes
 
-Keep the optional test separate. For guided invitations require a fresh administrator session, audit every mutation in the same transaction and expose the private link only on creation. Bind a device only after explicit consent, browser confirmation and signed proof within the trial window. Test with loopback fixtures only. Never issue a live invitation as a deploy check. Follow the [runbook](docs/community-pilot.md).
+Keep the optional test separate. For guided invitations require a fresh administrator session, audit every mutation in the same transaction and expose the private link only on creation. Bind a device only after explicit consent, browser confirmation and signed proof within the trial window. Test with loopback fixtures only. Never issue a live invitation as a deploy check. Follow the [runbook](docs/community-pilot.md). Keep the 24-hour trial default and 15-minute pairing deadline. Require separate ongoing consent for Skip trial and promotion. Verify the signed mode proof, rolling retention, paused grants, expiry and revocation without changing regular agents.
 
 ## Workspace review safeguards
 

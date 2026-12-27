@@ -104,6 +104,8 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    has_table_privilege('overline.community_gate','UPDATE') AND
    has_table_privilege('overline.community_host','DELETE') AND
    has_table_privilege('overline.community_jobs','INSERT') AND
+   NOT has_table_privilege('overline.community_jobs','DELETE') AND
+   has_function_privilege('overline.expire_community_jobs()','EXECUTE') AND
    NOT has_table_privilege('overline.community_gate','DELETE,INSERT') AND
    has_table_privilege('overline.monitors','INSERT') AND
    has_table_privilege('overline.servers','UPDATE') AND
