@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Passkey migration evidence · 27 Dec 2026
+
+Part of [interface #126](https://github.com/shady-labs/downbad-interface/issues/126). API first, then the Users view. The production build applies additive migration 027. Existing credentials start unknown. A verified sign-in with a pninefive.xyz key marks the account migrated. Saving or proving a backup alone does not. Keep both domains working.
+
+Local vet, race tests, preview build, CLI builds and disposable TLS PostgreSQL passed, including a previous-API rehearsal on 027. Release owner should check CI, migration logs, both login hosts and worker health. Roll back the executable only if needed. Any gap in tracking requires a fresh observation period before considering retirement. [Operating guidance](docs/reliability.md#passkey-migration-evidence).
+
 ## Native passkeys · 27 Dec 2026
 
 Follow-up to [#116](https://github.com/shady-labs/downbad-interface/issues/116). Release this API before the web client. The public site now defaults to its own RP. The original RP remains available through explicit sign-in and backup proof. A successful original sign-in on pninefive.xyz offers optional native enrollment bound to that new session. No batch conversion or database migration. Keep the original site and related-origin policy online.

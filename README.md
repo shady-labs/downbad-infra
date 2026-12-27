@@ -1,6 +1,6 @@
 # pninefive API
 
-**Passkeys** · New signups, sign-ins and backups on [pninefive.xyz](https://pninefive.xyz/app?login) default to pninefive.xyz. Returning users can select **Use my old passkey**, then **Save passkey** to add a native credential to the same account. The old credential stays valid. Enrollment uses the existing passkey and challenge tables. [How sign-in transitions work](docs/reliability.md#native-passkeys).
+**Passkeys** · New signups, sign-ins and backups on [pninefive.xyz](https://pninefive.xyz/app?login) default to pninefive.xyz. Returning users can select **Can’t use your passkey? → Use my old passkey**, then **Save passkey** to add a native credential to the same account. The old credential stays valid. God Mode → Users tracks confirmed sign-ins after migration 027. Credentials with no evidence stay unknown. [How sign-in transitions work](docs/reliability.md#native-passkeys).
 
 **Security inventory** · [Register one authorized asset](docs/security-inventory.md) without creating an uptime monitor. The API and source-built CLI calculate fresh coverage across applicable enabled checks and show pending, stale, disabled and unsupported checks separately. No collector is enabled.
 

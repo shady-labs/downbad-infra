@@ -66,6 +66,14 @@ Operator-only overview settings use Unix milliseconds. Public health still check
 
 Machine polling keeps its existing state. Additive `enrollmentState` distinguishes pending approval, unclaimed, claimed without a sample, active and failed. A request can expire even when the machine completed setup. Check Infrastructure before restarting. An expired registration can be cleared only if its original install digest is still present and the server has no history after 15 minutes. POST `/app/api/servers/{id}/recover` with `expectedName` and the workspace assertion. One winner returns 204 and frees quota. A conflict returns 409. Legacy rows without proof of an unused ticket are ineligible. Never infer identity from hostname alone.
 
+## Passkey migration evidence
+
+Migration 027 leaves older keys unclassified. Record only native or legacy scope from the verified relying party. The original window and related-origin flows both use the legacy key, even on pninefive.xyz. A successful registration or backup proof establishes scope. Only a successful login updates the separate sign-in timestamp in the session transaction. An old key used later updates legacy activity without undoing migration.
+
+Only the authorized admin overview returns account status, native enrollment presence and last legacy sign-in. No credential IDs, public keys, labels or per-device details enter this summary. Unknown covers missing evidence. Pending covers known keys without a confirmed native login. Migrated requires a confirmed native login. The denominator includes every account, including suspended and unknown accounts.
+
+Keep both domains active. Review retirement separately only after all accounts are confirmed and at least 30 days of continuous observation since tracking began or the most recent legacy login, whichever is later. Revisit gaps such as a rollback. No automatic retirement.
+
 ## Native passkeys
 
 The public site uses pninefive.xyz for registration, login and adding credentials. The pilot still serves its own existing RP. Only the exact hosted pair enables the transition. Public sign-in can request the old RP via `/app/auth/login/window-options` for an original-site window, or `/app/auth/login/original-options` for a related-origin prompt. The browser submits the assertion on pninefive.xyz. Each one-time challenge selects exactly one server-configured RP and expected client origin. Challenges in flight before rollout keep their original verifier.

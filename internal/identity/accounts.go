@@ -158,7 +158,7 @@ func insertSession(ctx context.Context, tx pgx.Tx, user, workspace, prior, token
 	return err
 }
 
-func (h *handler) createAccount(ctx context.Context, user account, cred *webauthn.Credential, prior, token string) error {
+func (h *handler) createAccount(ctx context.Context, user account, cred *webauthn.Credential, prior, token, scope string) error {
 	return pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
 		if err := lock(ctx, tx, "app_signup_gate"); err != nil {
 			return err
@@ -185,8 +185,8 @@ func (h *handler) createAccount(ctx context.Context, user account, cred *webauth
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO overline.app_passkeys(id,user_id,public_key,counter,transports,created)
-   VALUES($1,$2,$3,$4,$5,$6)`, base64.RawURLEncoding.EncodeToString(cred.ID), user.ID, cred.PublicKey, int64(cred.Authenticator.SignCount), string(raw), now)
+		_, err = tx.Exec(ctx, `INSERT INTO overline.app_passkeys(id,user_id,public_key,counter,transports,created,rp_scope)
+   VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''))`, base64.RawURLEncoding.EncodeToString(cred.ID), user.ID, cred.PublicKey, int64(cred.Authenticator.SignCount), string(raw), now, scope)
 		if err != nil {
 			return err
 		}
@@ -231,7 +231,8 @@ func (h *handler) login(ctx context.Context, key storedKey, next int64, prior, t
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec(ctx, "UPDATE overline.app_passkeys SET counter=$2,last_used=$3 WHERE id=$1", key.ID, next, time.Now().UnixMilli()); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE overline.app_passkeys SET counter=$2,last_used=$3,last_sign_in=$3,
+          rp_scope=NULLIF($4,'') WHERE id=$1`, key.ID, next, time.Now().UnixMilli(), passkeyScope(h.web)); err != nil {
 			return err
 		}
 		return insertSession(ctx, tx, key.UserID, member, prior, token)
