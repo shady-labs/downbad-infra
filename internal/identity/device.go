@@ -192,7 +192,7 @@ func Device(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 		token, id := "dba_"+opaque(), uuid.NewString()
 		expires := now + 3600000
 		_, err = tx.Exec(ctx, `INSERT INTO overline.developer_keys(workspace,issuer,id,name,token_hash,scopes,created,expires,client)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, *slug, *user, id, "down bad "+strings.ToUpper(in.Client), digest(token), scopes, now, expires, in.Client)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, *slug, *user, id, "pninefive "+strings.ToUpper(in.Client), digest(token), scopes, now, expires, in.Client)
 		if err != nil {
 			return err
 		}

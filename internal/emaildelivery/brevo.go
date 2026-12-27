@@ -237,10 +237,10 @@ func (s *Sender) send(ctx context.Context, workspace string, d delivery) result 
 		return result{detail: "Invalid message"}
 	}
 	body, err := json.Marshal(map[string]any{
-		"sender":      map[string]string{"email": s.from, "name": "down bad"},
+		"sender":      map[string]string{"email": s.from, "name": "pninefive"},
 		"to":          []map[string]string{{"email": d.address}},
 		"headers":     map[string]string{"idempotencyKey": d.id},
-		"subject":     "down bad · " + c.Title,
+		"subject":     "pninefive · " + c.Title,
 		"textContent": c.plainText(),
 		"htmlContent": html.String(),
 	})

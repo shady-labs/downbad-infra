@@ -1,4 +1,4 @@
-# down bad API
+# pninefive API
 
 ## Workspace review safeguards
 
@@ -31,9 +31,11 @@ Keep browser consent in `internal/identity` and agent registration, claim and in
 
 Retain browser grant isolation and the read-only MCP default. Route all proposal decisions through the original issuer in Developers. Rehearse approval, replay, cancellation, expiry and revocation on disposable accounts. Never configure live provider bindings from a fixture. Test shell and Windows installers and verify provenance against the release workflow and master. Only dispatch a public CLI release with explicit authorization.
 
+Use lowercase **pninefive** in customer copy. Keep existing commands, package IDs, service names, signed release paths and sign-in origins compatible. Follow [the rename plan](https://github.com/shady-labs/downbad-interface/issues/116) before switching links.
+
 ## Team updates
 
-When asked what's happening with down bad, what needs attention or what to build next, start with a **live, read-only** check.
+When asked what's happening with pninefive, what needs attention or what to build next, start with a **live, read-only** check.
 
 1. Read both [Sprint epics](https://github.com/orgs/shady-labs/projects/1/views/1) and [All issues](https://github.com/orgs/shady-labs/projects/1/views/2) on private GitHub Project 1. Use the GitHub connector or authenticated CLI. For a CLI read, run `gh project item-list 1 --owner shady-labs --limit 500 --format json` and compare the item count with `totalCount`. Fetch any remaining pages before claiming full coverage. Check In Progress, blockers and open P1 work, including standalone issues under Later.
 2. Cross-check relevant issues, dependencies, comments and open PRs across downbad-interface, downbad-infra, downbad-agent and downbad-skills. Read the Parallel work section of open PRs for unmerged updates and work missing from the board. Verify merges on master and, where applicable, deployment or release evidence before calling work live.
@@ -99,7 +101,7 @@ For database changes and affected integration paths use disposable loopback TLS 
 ## Shared workflow
 
 1. Start a short-lived branch from the latest `origin/master`. Preserve local edits. Use a fork if needed. Open a PR into protected `master` for each affected repo. Never push directly to `master`.
-2. Keep the existing stack and component boundaries. Use **down bad** in product copy and docs. Preserve deployed URLs, passkey origins, cookies, configuration keys, agent identifiers and webhook headers. For a shared contract change, link the PRs, keep the old client working and deploy the compatible API first.
+2. Keep the existing stack and component boundaries. Use **pninefive** in product copy and docs. Preserve deployed URLs, passkey origins, cookies, configuration keys, agent identifiers and webhook headers. For a shared contract change, link the PRs, keep the old client working and deploy the compatible API first.
 3. Add regression coverage for behavior changes. Run the local checks below. Report what ran, what skipped and any failures. Vercel previews do not run the full suite. Keep live credentials and customer data out of tests, previews, commits and logs.
 4. Follow [Keep parallel work visible](#keep-parallel-work-visible) on each push.
 5. Include test evidence and release considerations in the PR. Use ordinary branches by default. Choose `preview/<name>` for a hosted review, with one path segment after the prefix. Check the Vercel preview at the current head only for those branches. Every PR runs GitHub CI. Merge only when authorized and checks pass. Confirm GitHub removed the merged source branch. Leave unrelated branches alone.

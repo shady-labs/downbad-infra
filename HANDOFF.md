@@ -1,4 +1,12 @@
-# down bad API handoff
+# pninefive API handoff
+
+## pninefive transition · 27 Dec 2026
+
+[Epic #116](https://github.com/shady-labs/downbad-interface/issues/116) · Local branch `brand/pninefive` across all four repositories. Use pninefive for alert email, passkey display text, API descriptions, CLI help, assistant labels and public radar names. The CLI command remains `downbad`. The MCP server keeps its `down-bad` identifier. The passkey relying party, token formats, signed installer files and authorization rules stay unchanged.
+
+Go vet, race tests, local preview build, disposable TLS PostgreSQL and worker tests, CLI installer fixtures and mock email checks passed. Tests cover the stable MCP name and new title, plus public radar labels after the original name and target checks.
+
+Pending maintainer review. Roll out API copy first, then web and skills. Verify alerts and radar after deployment. Keep the signed installer and CLI release pins unchanged until separately approved. No production change.
 
 ## Opt-in Vercel previews · 27 Dec 2026
 

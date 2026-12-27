@@ -53,12 +53,16 @@ func TestBrevo(t *testing.T) {
 				t.Fatal("request boundary")
 			}
 			var req struct {
-				TextContent, HTMLContent string
-				To                       []struct{ Email string }
-				Headers                  map[string]string
+				TextContent, HTMLContent, Subject string
+				Sender                            struct{ Name string }
+				To                                []struct{ Email string }
+				Headers                           map[string]string
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 				t.Fatal(err)
+			}
+			if req.Sender.Name != "pninefive" || !strings.HasPrefix(req.Subject, "pninefive · ") || !strings.Contains(req.HTMLContent, ">pninefive</td>") {
+				t.Fatal("inconsistent alert branding")
 			}
 			if len(req.To) != 1 || req.To[0].Email != d.address || req.Headers["idempotencyKey"] != d.id {
 				t.Fatal("wrong destination or key")

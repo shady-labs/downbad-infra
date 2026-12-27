@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use pninefive for alert email, passkey display text, API descriptions, CLI help, assistant labels and public radar names. [Epic #116](https://github.com/shady-labs/downbad-interface/issues/116).
+
 - GitHub CI runs on every PR. Vercel automatically deploys `master` to production and limits branch previews to `preview/*`.
 
 - Record where each HTTP check spent its time ([#125](https://github.com/shady-labs/downbad-infra/issues/125)). Migration 025 adds DNS, connect, TLS and cumulative time-to-first-byte columns to checks, and `GET /v1/monitors/{id}/checks` returns them as `phases`. Inapplicable or unreached phases are omitted and historical rows stay unknown. The degraded threshold is unchanged (2xx at or above a positive limit) and is now shared with the remote probe receipt check.

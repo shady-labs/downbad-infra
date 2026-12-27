@@ -1,4 +1,6 @@
-# down bad API
+# pninefive API
+
+The CLI command remains `downbad`. The MCP server keeps its `down-bad` identifier. The passkey relying party, token formats, signed installer files and authorization rules stay unchanged. See [Epic #116](https://github.com/shady-labs/downbad-interface/issues/116) for rollout details.
 
 [Current priorities and pending decisions](HANDOFF.md#current-priorities-and-pending-decisions) · [Live delivery board](https://github.com/orgs/shady-labs/projects/1/views/2) · [Roadmap](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md)
 

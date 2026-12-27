@@ -1,4 +1,4 @@
-// Package main implements the down bad CLI. It only calls the public HTTP API.
+// Package main implements the pninefive CLI. It only calls the public HTTP API.
 package main
 
 import (

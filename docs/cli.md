@@ -1,4 +1,6 @@
-# down bad CLI
+# pninefive CLI
+
+The executable is still `downbad`. Keep your existing login and configuration.
 
 For prebuilt downloads see [verified installation](#verified-installation-and-recovery). To build from source use Go 1.27.5 or newer in a reviewed checkout. Add the Go binary directory to your PATH.
 

@@ -147,6 +147,9 @@ func checkRadarHistory(t *testing.T, ctx context.Context, store *Store, id strin
 	if err != nil || len(items) != 1 {
 		t.Fatalf("read history: %v, %d items", err, len(items))
 	}
+	if items[0].Slug != "down-bad" || items[0].Name != "pninefive gateway" {
+		t.Fatalf("unexpected public radar identity %q %q", items[0].Slug, items[0].Name)
+	}
 	var windows []struct {
 		Days, Total, Passing int
 		Until                int64
