@@ -250,6 +250,11 @@ func checkEmailAlerts(t *testing.T, req assistantRequest, exec func(string, ...a
 		t.Fatal("preview changed subscription")
 	}
 	exec("INSERT INTO overline.email_outbox(workspace,id,recipient,rule,event,due,created) SELECT workspace,gen_random_uuid()::text,recipient,rule,'test',$3,$3 FROM overline.email_targets WHERE workspace=$1 AND rule=$2", owner, snap.Rules[0].ID, time.Now().UnixMilli())
+	// Stop a subscription after the worker has already leased both jobs.
+	claimed, err := sender.Claim(t.Context(), pool, owner, time.Now(), 2)
+	if err != nil || len(claimed) != 2 {
+		t.Fatalf("claim both pending deliveries before opt-out: %d, %v", len(claimed), err)
+	}
 	sibling := uuid.NewString()
 	exec("INSERT INTO overline.email_recipients(workspace,id,email,verified,created) VALUES($1,$2,$3,true,1)", other, sibling, address)
 	req("POST", verify, "", "", action("stop"), origin, 200)
@@ -259,6 +264,27 @@ func checkEmailAlerts(t *testing.T, req assistantRequest, exec func(string, ...a
 	if err := pool.QueryRow(t.Context(), "SELECT EXISTS(SELECT FROM overline.email_recipients WHERE workspace=$1 AND id=$2 AND verified) AND EXISTS(SELECT FROM overline.email_outbox WHERE workspace=$3 AND recipient=$4 AND state='cancelled') AND EXISTS(SELECT FROM overline.email_outbox WHERE workspace=$3 AND recipient=$5 AND state='queued')", other, sibling, owner, id, otherID).Scan(&isolated); err != nil || !isolated {
 		t.Fatal("opt-out scope", err)
 	}
+	func() {
+		previous := http.DefaultTransport
+		defer func() { http.DefaultTransport = previous }()
+		sent := 0
+		http.DefaultTransport = recordEmail(func(r *http.Request) (*http.Response, error) {
+			var msg struct{ To []struct{ Email string } }
+			if json.NewDecoder(r.Body).Decode(&msg) != nil || len(msg.To) != 1 || msg.To[0].Email != "other@example.invalid" {
+				t.Fatal("worker handed off mail to a stopped recipient")
+			}
+			sent++
+			return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader(`{"messageId":"fake"}`)), Header: make(http.Header)}, nil
+		})
+		for _, job := range claimed {
+			if err := job.Run(t.Context(), time.Now); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if sent != 1 {
+			t.Fatalf("expected one remaining delivery, got %d", sent)
+		}
+	}()
 	exec("DELETE FROM overline.email_recipients WHERE workspace=$1 AND id=$2", other, sibling)
 	req("DELETE", rules+"/"+snap.Rules[0].ID, first, "", "", origin, 200, owner)
 	req("DELETE", inbox+"/"+id, first, "", "", origin, 200, owner)

@@ -38,6 +38,8 @@ The Go sender embeds the [alert template](internal/emaildelivery/alert.html). Br
 
 ## Sprint 4.10 · Email alerts
 
+For delivery QA, track the exact delivery ID. **Accepted** means the provider took the message. Confirm receipt separately with the recipient. To test a stop during dispatch, run `bash scripts/test-postgres.sh` with Docker. The disposable test claims two jobs, stops one subscription and checks that only the other address reaches the fake provider. No real mail is sent by this suite.
+
 Recipients can review the workspace and masked address before deciding. A temporary error permits retry. Every new test or alert email offers **Stop alerts** for that address in that workspace. The explicit stop cancels queued delivery and removes verification. A message already handed to the provider may still arrive. Other subscriptions stay active. To rejoin after opting out, remove the stopped address from rules, remove the recipient and invite again with their permission. Verification is required again.
 
 Migration 024 adds the stop proof digest and stop time. The dashboard receives the rule ID on creation and delivery IDs on test to track just that action. See [recipient safeguards](docs/reliability.md#email-recipients).

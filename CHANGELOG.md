@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add regression coverage for stopping alerts after the worker claims a batch but before it hands messages to the email provider.
+
 - Promote [CLI v1.1.3](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.3) for shell and PowerShell. The MCP bridge now advises reauthentication for rejected credentials, permission review for denied access and retry for throttling or temporary failures.
 
 - Preview email consent, retry transient failures and stop alerts for one workspace. Migration 024 preserves separate recipient decisions. Rule and delivery receipts identify the exact operation.
