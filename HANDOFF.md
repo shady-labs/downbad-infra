@@ -2,6 +2,12 @@
 
 ## Distribution · 27 Dec 2026
 
+The [agent installer](https://pninefive.xyz/install.sh) serves signed v1.5.2. Existing hosts keep their identity and update policy.
+
+The nine agent assets, signature, version, tagged source and generated installer were verified against the pinned key. Require signed migration checks before promotion. After release compare the live installer hash and validate health, deployment revision and runtime preflight. Restore the previous installer if needed. Never rewrite an existing tag.
+
+## Distribution · 27 Dec 2026
+
 The [shell and Windows installers](https://pninefive.xyz/docs#cli) select the [attested CLI v1.1.4](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.4). The previous executable is saved on upgrade.
 
 The six binary checksums, GitHub digests, master SHA and workflow provenance were verified. Both local and hosted-origin tests passed on disposable PostgreSQL, including approval and revocation. Run the signed install, upgrade and reinstall matrix from a test/published-cli branch on every served CLI bump. Verify runtime preflight, installer URLs and worker after merging. Restore the previous served pin if needed.

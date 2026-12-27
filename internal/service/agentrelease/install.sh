@@ -4,7 +4,7 @@
 # scratch directory and the release key come from this signed installer.
 setup_host_updates() (
   unset OVERLINE_CODE OVERLINE_TOKEN OVERLINE_CHECKS token
-  tag='v1.5.1'
+  tag='v1.5.2'
   case "$(uname -m)" in
     x86_64|amd64) arch=amd64 ;;
     aarch64|arm64) arch=arm64 ;;
@@ -37,7 +37,7 @@ install_overline() {
   : "${OVERLINE_URL:?Copy the command from Infrastructure}" "${OVERLINE_CODE:?Missing install code}"
   case "$OVERLINE_URL" in
     https://*|http://localhost:*|http://127.0.0.1:*|http://\[::1\]:*) ;;
-    *) echo 'Open down bad over HTTPS to install the agent.' >&2; exit 1 ;;
+    *) echo 'Open pninefive over HTTPS to install the agent.' >&2; exit 1 ;;
   esac
   [ "$(uname -s)" = Linux ] || { echo 'Run this on your Linux server.' >&2; exit 1; }
   docker info >/dev/null || { echo 'Check Docker access and try again.' >&2; exit 1; }
@@ -149,7 +149,7 @@ import (
 )
 
 // Host builds initialize from VERSION. The slim Docker build injects it at build time.
-var agentVersion = "v1.5.1"
+var agentVersion = "v1.5.2"
 var lifecycleCommand func([]string) error
 
 func platformKind() string {
@@ -658,7 +658,7 @@ func main() {
 	}
 	origin, err := url.Parse(os.Getenv("OVERLINE_URL"))
 	if err != nil || origin.Hostname() == "" || origin.User != nil || origin.RawQuery != "" || origin.Fragment != "" || (origin.Path != "" && origin.Path != "/") {
-		log.Fatal("Set OVERLINE_URL to the down bad HTTPS origin")
+		log.Fatal("Set OVERLINE_URL to the pninefive HTTPS origin")
 	}
 	host := origin.Hostname()
 	local := host == "localhost" || host == "127.0.0.1" || host == "::1"
@@ -697,7 +697,7 @@ func main() {
 		if err != nil {
 			log.Print(err)
 		} else if !connected {
-			log.Print("Reporting to down bad")
+			log.Print("Reporting to pninefive")
 		}
 		connected = err == nil
 		<-ticker.C
@@ -705,7 +705,7 @@ func main() {
 }
 
 OVERLINE_EOF
-  echo 'Building the down bad agent…'
+  echo 'Building the pninefive agent…'
   image=$(docker build -q -t overline-agent:local "$build")
   token=$(printf 'Authorization: Bearer %s\n' "$OVERLINE_CODE" |
     curl -qfsS --max-time 30 -X POST -H @- "$OVERLINE_URL/v1/agent/claim") || {
