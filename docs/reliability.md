@@ -82,6 +82,8 @@ A verified old-key login on the new site issues the normal session first. Where 
 
 In Workspace & account → Passkeys, use `list` for labels and usage dates. Use `options` for a native proof or `window-options` for an old-key proof, then `register` for native creation and `verify` to save. User verification is required. Challenges expire in five minutes and are consumed once. A failed enrollment leaves the original credential intact. No password or email recovery is added. Retain both verifiers, the pilot domain and its related-origin document. Restore the previous UI before changing enrollment behavior. Keep native verification live for users who only have a native passkey.
 
+Build the duplicate list after verifying the existing key. Only a verified credential from the other hosted domain can be omitted. Include unclassified credentials, and include everything on custom installations. All keys count toward the eight-key limit. A browser can fail after biometric approval. Without a successful registration response the upgrade remains unconfirmed.
+
 Start again for HTTP 400, sign in again for 401 and check the current account for 403. HTTP 409 can indicate a changed, duplicate or eighth existing key. Successful additions are audited without passkey material.
 
 ## Agent lifecycle
