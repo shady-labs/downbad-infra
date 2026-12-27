@@ -1,5 +1,12 @@
 # Reliability contracts
 
+## Email recipients
+
+- Keep verification and stop proofs separate, high entropy and out of query strings, logs, analytics and auth redirects. Read the fragment in the browser and clear it. Use a cookie-free same-origin POST to `/app/api/email-verification`. The two preview actions return only workspace name, slug and masked email. Link loads and previews make no changes.
+- A token-only body confirms an unexpired invitation for compatibility. Only the explicit stop action can consume a stop proof. It affects a single workspace-recipient pair. A failed service call warrants a retry. A consumed or invalid proof must not be retried automatically.
+- Lock the workspace before editing the recipient and cancel queued deliveries. Keep the worker eligibility check before handoff. Delivery to the provider cannot be recalled. Distinguish queued, accepted and actual inbox delivery. No live email is needed to exercise the lifecycle.
+- Apply 024 before serving the dashboard. Preserve the migration, recipient decisions and working stop routes on rollback. Older servers reject the preview actions and cannot serve stop links. Prefer rolling forward those handlers if a rollback is needed.
+
 ## Monitor and server links
 
 ### Uptime address suggestions

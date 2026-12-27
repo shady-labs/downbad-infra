@@ -81,6 +81,13 @@ func (s *Sender) verificationToken(workspace, id string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
+// Scope a stop proof to a single subscription, independent of verification.
+func (s *Sender) stopToken(workspace, recipient string) string {
+	mac := hmac.New(sha256.New, []byte(s.key))
+	fmt.Fprintf(mac, "downbad-email-stop-v1\x00%s\x00%s", workspace, recipient)
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
 // Only display a short resource label. Exclude links, control characters,
 // markup, user-authored content, endpoint paths, and probe details.
 func label(input string) string {
@@ -99,8 +106,8 @@ func label(input string) string {
 }
 
 type content struct {
-	Title, Body, CTA, Link, Time    string
-	Origin, Workspace, Expiry, Note string
+	Title, Body, CTA, Link, Time              string
+	Origin, Workspace, Expiry, Note, StopLink string
 }
 
 //go:embed alert.html
@@ -116,7 +123,11 @@ func (c content) plainText() string {
 	if c.Note != "" {
 		lines = append(lines, "", c.Note)
 	}
-	return strings.Join(append(lines, "", c.Workspace+" · "+c.Time, "", c.CTA, c.Link), "\n")
+	lines = append(lines, "", c.Workspace+" · "+c.Time, "", c.CTA, c.Link)
+	if c.StopLink != "" {
+		lines = append(lines, "", "Stop alerts from this workspace", c.StopLink)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (s *Sender) render(workspace string, d delivery) (content, error) {
@@ -164,6 +175,9 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 		}
 	default:
 		return content{}, fmt.Errorf("invalid email event")
+	}
+	if d.event != "verify" && d.recipient != "" {
+		c.StopLink = s.origin + "/app#stop-email=" + s.stopToken(workspace, d.recipient)
 	}
 	return c, nil
 }

@@ -51,7 +51,8 @@ func (q *request) emailAlerts() (result, error) {
 		case emailPath + "/recipients":
 			return success, q.addRecipient(now)
 		case emailPath + "/rules":
-			return success, q.addEmailRule(now)
+			id := uuid()
+			return ok(object{"ok": true, "id": id}), q.addEmailRule(now, id)
 		}
 	}
 	m := emailRoute.FindStringSubmatch(q.path)
@@ -76,7 +77,7 @@ func (q *request) emailAlerts() (result, error) {
 		if q.method != "POST" {
 			return result{}, missing
 		}
-		return success, q.testEmailRule(id, now)
+		return q.testEmailRule(id, now)
 	}
 	switch q.method {
 	case "DELETE":
@@ -101,7 +102,7 @@ func (q *request) emailAlerts() (result, error) {
 }
 
 func (q *request) emailOverview() (result, error) {
-	recipients, err := q.all("SELECT id,email,verified,created FROM overline.email_recipients WHERE workspace=$1 ORDER BY created,id")
+	recipients, err := q.all("SELECT id,email,verified,created,stopped_at AS \"stoppedAt\" FROM overline.email_recipients WHERE workspace=$1 ORDER BY created,id")
 	if err != nil {
 		return result{}, err
 	}
@@ -145,9 +146,12 @@ func (q *request) addRecipient(now int64) error {
 		return bad("Enter one valid email address.")
 	}
 	var total int
-	var verified bool
-	if err := q.row("SELECT count(*),coalesce(bool_or(email=$2 AND verified),false) FROM overline.email_recipients WHERE workspace=$1", address).Scan(&total, &verified); err != nil {
+	var verified, stopped bool
+	if err := q.row("SELECT count(*),coalesce(bool_or(email=$2 AND verified),false),coalesce(bool_or(email=$2 AND stopped_at IS NOT NULL),false) FROM overline.email_recipients WHERE workspace=$1", address).Scan(&total, &verified, &stopped); err != nil {
 		return err
+	}
+	if stopped {
+		return &Error{409, "This recipient opted out of workspace alerts."}
 	}
 	if verified {
 		return &Error{409, "This address is already verified."}
@@ -165,7 +169,7 @@ func (q *request) addRecipient(now int64) error {
 	var id string
 	candidate := uuid()
 	err = q.row(`INSERT INTO overline.email_recipients AS r(workspace,id,email,created) VALUES($1,$2,$3,$4)
- ON CONFLICT(workspace,email) DO UPDATE SET token_hash=NULL,expires=NULL WHERE NOT r.verified RETURNING id`, candidate, address, now).Scan(&id)
+ ON CONFLICT(workspace,email) DO UPDATE SET token_hash=NULL,expires=NULL WHERE NOT r.verified AND r.stopped_at IS NULL RETURNING id`, candidate, address, now).Scan(&id)
 	if err != nil {
 		return err
 	}
@@ -201,7 +205,7 @@ func parseEmailSettings(raw any, source string) (emaildelivery.Settings, error) 
 	return s, nil
 }
 
-func (q *request) addEmailRule(now int64) error {
+func (q *request) addEmailRule(now int64, id string) error {
 	name, problem := Text(q.values["name"], "Rule name", 80, false)
 	if problem != nil {
 		return problem
@@ -240,7 +244,6 @@ func (q *request) addEmailRule(now int64) error {
 			return err
 		}
 	}
-	id := uuid()
 	encoded, err := json.Marshal(settings)
 	if err != nil {
 		return err
@@ -275,17 +278,27 @@ func (q *request) addEmailRule(now int64) error {
 	return nil
 }
 
-func (q *request) testEmailRule(id string, now int64) error {
+func (q *request) testEmailRule(id string, now int64) (result, error) {
 	var enabled bool
 	if err := q.row("SELECT enabled FROM overline.email_rules WHERE workspace=$1 AND id=$2 FOR UPDATE", id).Scan(&enabled); err != nil {
-		return err
+		return result{}, err
 	}
 	if !enabled {
-		return &Error{409, "Enable this rule before testing it."}
+		return result{}, &Error{409, "Enable this rule before testing it."}
 	}
 	if err := q.emailLimit("test", now, time.Minute, 1); err != nil {
-		return err
+		return result{}, err
 	}
-	return q.changed(`INSERT INTO overline.email_outbox(workspace,id,recipient,rule,event,due,created)
- SELECT workspace,gen_random_uuid()::text,recipient,rule,'test',$3,$3 FROM overline.email_targets WHERE workspace=$1 AND rule=$2`, id, now)
+	rows, err := q.all("INSERT INTO overline.email_outbox(workspace,id,recipient,rule,event,due,created) SELECT t.workspace,gen_random_uuid()::text,t.recipient,t.rule,'test',$3,$3 FROM overline.email_targets t JOIN overline.email_recipients r ON r.workspace=t.workspace AND r.id=t.recipient WHERE t.workspace=$1 AND t.rule=$2 AND r.verified RETURNING id", id, now)
+	if err != nil {
+		return result{}, err
+	}
+	if len(rows) == 0 {
+		return result{}, &Error{409, "This rule has no verified recipients."}
+	}
+	ids := make([]any, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row["id"])
+	}
+	return ok(object{"ok": true, "deliveryIds": ids}), nil
 }
