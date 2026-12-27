@@ -85,7 +85,7 @@ func TestTemplates(t *testing.T) {
 		if err != nil || strings.ContainsAny(c.Title, "\n\r<>.") || !strings.HasPrefix(c.Link, "https://app.example.invalid/app#") {
 			t.Fatal("unsafe template")
 		}
-		if strings.HasSuffix(event, "recovery") && !strings.Contains(c.Body, "2m0s") {
+		if strings.HasSuffix(event, "recovery") && !strings.Contains(c.plainText(), "Observed duration 2m0s") {
 			t.Fatal("missing duration")
 		}
 	}
