@@ -20,6 +20,7 @@ import (
 	"github.com/fxamacker/cbor/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/shady-labs/cockblock-api/internal/brand"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 )
 
@@ -88,7 +89,7 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		t.Skip("an owner already exists in the disposable database")
 	}
 	exec("INSERT INTO overline.platform_admins(user_id,granted,owner_since) VALUES($1,$2,$2)", owner, stamp-1000)
-	const origin = "https://browser.example"
+	origin := brand.Pilot
 	requests := 0
 	app, err := New(pool, origin, func(w http.ResponseWriter, r *http.Request, slug string) {
 		requests++
@@ -173,7 +174,7 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		encode := base64.RawURLEncoding.EncodeToString
 		id := make([]byte, 32)
 		rand.Read(id)
-		rp := sha256.Sum256([]byte("browser.example"))
+		rp := sha256.Sum256([]byte("overline-pilot.vercel.app"))
 		client := func(kind string, options object) []byte {
 			b, e := json.Marshal(object{"type": "webauthn." + kind, "challenge": options["challenge"], "origin": origin})
 			if e != nil {
@@ -208,8 +209,14 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		defer exec("DELETE FROM overline.workspaces WHERE slug=$1", slug)
 		defer exec("DELETE FROM overline.app_users WHERE handle=$1", "pk"+prefix)
 		defer exec("DELETE FROM overline.admin_audit WHERE actor IN (SELECT id FROM overline.app_users WHERE handle=$1)", "pk"+prefix)
+		// Reuse a pilot credential from the related site. Keep testing rejected
+		// assertions and single-use challenge consumption on the new origin.
+		origin = brand.Public
 		for _, status := range []int{401, 200} {
 			login := request("", "/app/auth/login/options", object{}, 200)
+			if parse(login)["rpId"] != "overline-pilot.vercel.app" {
+				t.Fatal("passkey RP changed")
+			}
 			c := client("get", parse(login))
 			hash := sha256.Sum256(c)
 			flags := append(rp[:], 5, 0, 0, 0, 1)

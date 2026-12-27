@@ -8,7 +8,7 @@ Run `downbad version` and `downbad status`. If you manage monitors through `down
 
 ## Install and verify
 
-Use the assets below for v1.1.3. The [dashboard installer](https://cockblock.vercel.app/app#developers) stays on the previous verified version until promotion. It requires a recent GitHub CLI to verify the signed checksum manifest. See the [CLI guide](https://github.com/shady-labs/downbad-infra/blob/master/docs/cli.md) for verification and rollback.
+Use the assets below for v1.1.3. The [dashboard installer](https://pninefive.xyz/app#developers) stays on the previous verified version until promotion. It requires a recent GitHub CLI to verify the signed checksum manifest. See the [CLI guide](https://github.com/shady-labs/downbad-infra/blob/master/docs/cli.md) for verification and rollback.
 
 | System | Intel / AMD 64-bit | ARM64 |
 | --- | --- | --- |

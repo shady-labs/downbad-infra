@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-const help = `down bad CLI • append --json for compact machine output
+const help = `pninefive CLI • append --json for compact machine output
 
   version                         Show CLI build version
   login [--write]                 Browser login (optional monitor writes)

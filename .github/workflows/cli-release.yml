@@ -56,7 +56,7 @@ jobs:
           gh attestation verify dist/SHA256SUMS --bundle dist/provenance.jsonl --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/cli-release.yml" --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
           version=$(cat internal/cliinstall/VERSION)
           tag=cli-$version
-          gh release create "$tag" dist/* --draft --target "$GITHUB_SHA" --title "down bad CLI $version" --notes-file docs/cli-release.md
+          gh release create "$tag" dist/* --draft --target "$GITHUB_SHA" --title "pninefive CLI $version" --notes-file docs/cli-release.md
           gh release download "$tag" --dir downloaded
           diff -r dist downloaded
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" = "$GITHUB_SHA"

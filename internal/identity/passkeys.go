@@ -43,7 +43,7 @@ type storedKey struct {
 func passkeyServer(rpID, origin string) (*webauthn.WebAuthn, error) {
 	timeout := webauthn.TimeoutConfig{Timeout: 2 * time.Minute}
 	return webauthn.New(&webauthn.Config{
-		RPDisplayName: "down bad", RPID: rpID, RPOrigins: []string{origin},
+		RPDisplayName: "pninefive", RPID: rpID, RPOrigins: []string{origin},
 		AuthenticatorSelection: protocol.AuthenticatorSelection{UserVerification: protocol.VerificationRequired},
 		AttestationPreference:  protocol.PreferNoAttestation,
 		Timeouts:               webauthn.TimeoutsConfig{Registration: timeout, Login: timeout},
@@ -225,7 +225,7 @@ func (h *handler) assertAccount(ctx context.Context, data []byte, challenge stri
 	var body struct {
 		ID string `json:"id"`
 	}
-	unknown := fail(401, "That passkey is not registered with down bad.")
+	unknown := fail(401, "That passkey is not registered with pninefive.")
 	if err := json.Unmarshal(data, &body); err != nil || body.ID == "" || len(body.ID) > 1400 {
 		return key, 0, unknown
 	}

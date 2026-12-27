@@ -1,4 +1,6 @@
-# down bad CLI
+# pninefive CLI
+
+The executable is still `downbad`. Keep your existing login and configuration.
 
 For prebuilt downloads see [verified installation](#verified-installation-and-recovery). To build from source use Go 1.27.5 or newer in a reviewed checkout. Add the Go binary directory to your PATH.
 
@@ -33,7 +35,7 @@ The REST equivalent is a PATCH to `/v1/monitors/{id}` with `target`, `replaceTar
 
 ## Sign in
 
-Run `downbad login` to open [Integrations](https://overline-pilot.vercel.app/app#developers). A headless host prints the same link. Sign in, choose one workspace, review permissions, then enter the eight-character code from your own terminal. Never enter a code sent by someone else. A request lasts five minutes. Denied or expired requests require a fresh login.
+Run `downbad login` to open [Integrations](https://pninefive.xyz/app#developers). A headless host prints the same link. Sign in, choose one workspace, review permissions, then enter the eight-character code from your own terminal. Never enter a code sent by someone else. A request lasts five minutes. Denied or expired requests require a fresh login.
 
 The browser grants one hour of read access for monitors, incidents, servers, status, alerts and deployments. Use `downbad login --write` only for direct monitor edits. For other scopes, run `downbad login --key` and paste a manually issued developer key at the hidden prompt. Verify the selected workspace with `downbad status`.
 
@@ -120,14 +122,14 @@ downbad plan
 
 ## Verified installation and recovery
 
-Use the installer in [Integrations → API & CLI → CLI](https://overline-pilot.vercel.app/app#developers?cli) with a recent GitHub CLI supporting `gh attestation verify`, workflow and source ref checks and hosted runner verification. Shell users need curl and shasum or sha256sum. Windows users need PowerShell 7.4+. Both paths use the version pinned in [SERVED_VERSION](../internal/cliinstall/SERVED_VERSION). Installation is explicit and never background-updates a pinned executable. Skip an installer if its version differs from the one you want.
+Use the installer in [Integrations → API & CLI → CLI](https://pninefive.xyz/app#developers?cli) with a recent GitHub CLI supporting `gh attestation verify`, workflow and source ref checks and hosted runner verification. Shell users need curl and shasum or sha256sum. Windows users need PowerShell 7.4+. Both paths use the version pinned in [SERVED_VERSION](../internal/cliinstall/SERVED_VERSION). Installation is explicit and never background-updates a pinned executable. Skip an installer if its version differs from the one you want.
 
 ```sh
-script=$(curl -qfsS https://cockblock-api.vercel.app/cli/install.sh) && sh -c "$script"
+script=$(curl -qfsS https://pninefive.xyz/cli/install.sh) && sh -c "$script"
 ```
 
 ```powershell
-Invoke-RestMethod -Uri 'https://cockblock-api.vercel.app/cli/install.ps1' -MaximumRedirection 0 -ErrorAction Stop | Invoke-Expression
+Invoke-RestMethod -Uri 'https://pninefive.xyz/cli/install.ps1' -MaximumRedirection 0 -ErrorAction Stop | Invoke-Expression
 ```
 
 Both installers target [v1.1.3](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.3). To upgrade, close any running CLI bridge, rerun the installer and restart the client. Existing configuration and grants remain in place.

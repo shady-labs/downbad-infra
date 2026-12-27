@@ -1,10 +1,10 @@
-# down bad API deployment
+# pninefive API deployment
 
 Use a dedicated API project. For the live pilot follow [the current routing guide](RELEASING.md#live-pilot-routing). Point the web gateway to this API’s HTTPS origin. Set `OVERLINE_APP_ORIGIN` here to the exact stable **web** origin for browser cookies, passkeys and CSRF checks. Keep database logins and the scheduler token on the API only.
 
 ## 1. Set up the database
 
-1. Create or select a Supabase project for down bad, preferably near the Vercel deployment region.
+1. Create or select a Supabase project for pninefive, preferably near the Vercel deployment region.
 2. Apply **supabase/migrations/001_overline.sql** in the Supabase SQL Editor.
 3. Apply **supabase/pilot.sql** to create the application login, scheduler secret, and Cron extensions. It saves the generated credentials in Supabase Vault. Then apply **supabase/migrations/002_self_service.sql** for the passkey account tables.
 4. Apply **supabase/migrations/003_status_page_components.sql** before deploying the Status Pages update to either a new or an existing database. It adds manual components and incident associations while retaining existing monitors and incidents.
@@ -45,7 +45,7 @@ Open the assigned HTTPS URL at **/health**. Wait for HTTP 200 with **api: online
 
 Run the read-only smoke checks against the API origin.
 
-    RELEASE_ORIGIN=https://cockblock-api.vercel.app go run ./cmd/smoke
+    RELEASE_ORIGIN="$API_PROJECT_ORIGIN" go run ./cmd/smoke
 
 For a full rehearsal use an isolated HTTPS installation with a working scheduler. Set OVERLINE_DATABASE_URL and OVERLINE_DATABASE_CA for that installation and provision a dedicated empty test workspace.
 

@@ -121,6 +121,6 @@ func specification() object {
 			op["requestBody"] = object{"required": true, "content": object{"application/json": object{"schema": schema}}}
 		}
 	}
-	return object{"openapi": "3.1.0", "info": object{"title": "down bad developer API", "version": "1.0.0", "description": "Use a scoped developer key. Times are Unix milliseconds. Writes require independent opt-in scopes. Browser admin, agent and legacy-only operations are excluded."}, "servers": []object{{"url": "https://cockblock.vercel.app"}}, "paths": paths, "security": []object{{"developerKey": []string{}}}, "components": object{"securitySchemes": object{"developerKey": object{"type": "http", "scheme": "bearer"}}}}
+	return object{"openapi": "3.1.0", "info": object{"title": "pninefive developer API", "version": "1.0.0", "description": "Use a scoped developer key. Times are Unix milliseconds. Writes require independent opt-in scopes. Browser admin, agent and legacy-only operations are excluded."}, "servers": []object{{"url": "https://pninefive.xyz"}}, "paths": paths, "security": []object{{"developerKey": []string{}}}, "components": object{"securitySchemes": object{"developerKey": object{"type": "http", "scheme": "bearer"}}}}
 }
 func OpenAPI(w http.ResponseWriter, r *http.Request) { apihttp.JSON(w, 200, specification()) }

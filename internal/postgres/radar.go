@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -105,6 +106,10 @@ func (db *Store) radarAt(ctx context.Context, until int64) ([]RadarItem, error) 
 		var item RadarItem
 		if err := rows.Scan(&item.Slug, &item.Name, &item.State, &item.Period, &item.Checked, &item.NextDue, &item.Samples, &item.Incidents, &item.Windows); err != nil {
 			return nil, err
+		}
+		// Rebrand only the public label after the exact stored name and target match.
+		if suffix, ok := strings.CutPrefix(item.Name, "down bad "); ok {
+			item.Name = "pninefive " + suffix
 		}
 		result = append(result, item)
 	}
