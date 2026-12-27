@@ -42,3 +42,9 @@ func TestOriginBoundUpgrade(t *testing.T) {
 		}
 	}
 }
+
+func TestPublishedHelpUsesPublicGuide(t *testing.T) {
+	if !strings.Contains(help, brand.Public+"/source/cli/guide") || strings.Contains(help, "cockblock") {
+		t.Fatal("use the public CLI guide")
+	}
+}
