@@ -130,6 +130,10 @@ script=$(curl -qfsS https://cockblock-api.vercel.app/cli/install.sh) && sh -c "$
 Invoke-RestMethod -Uri 'https://cockblock-api.vercel.app/cli/install.ps1' -MaximumRedirection 0 -ErrorAction Stop | Invoke-Expression
 ```
 
+Both installers target [v1.1.3](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.3). To upgrade, close any running CLI bridge, rerun the installer and restart the client. Existing configuration and grants remain in place.
+
+When using the MCP bridge, run `downbad login --mcp` for an authentication error (401). For a 403 check the connected workspace and permissions. Wait before retrying a 429. Retry a temporary service failure or unreadable reply later. These errors do not by themselves require replacing credentials.
+
 Add `$HOME/.local/bin` to PATH. Check `downbad version`. For a manual install download the binary, SHA256SUMS and provenance.jsonl from the [same release](https://github.com/shady-labs/downbad-infra/releases). Verify before executing anything.
 
 ```sh
