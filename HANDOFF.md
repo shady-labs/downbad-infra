@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Returning-user sign-in · 27 Dec 2026
+
+Follow-up to [#116](https://github.com/shady-labs/downbad-interface/issues/116). Deploy API before web. Only the related production site can issue a login window challenge. It requires a verified assertion from the original RP and the issuing site's single-use cookie. Direct login, registration, backup and service access keep their existing verifier. No database or configuration change.
+
+Local TLS PostgreSQL and synthetic Chrome tests confirmed same-workspace sign-in, cancellation, rejected mismatched origins and replay protection. Check CI, production preflight, both login origins and worker health. Restore the previous web build before reverting the API if necessary.
+
 ## Distribution · 27 Dec 2026
 
 The [agent installer](https://pninefive.xyz/install.sh) serves signed v1.5.2. Existing hosts keep their identity and update policy.

@@ -44,7 +44,7 @@ type handler struct {
 	pool                               *pgxpool.Pool
 	origin, sessionName, challengeName string
 	secure, vercel, scheduled          bool
-	web                                *webauthn.WebAuthn
+	web, original                      *webauthn.WebAuthn
 	dashboard                          func(http.ResponseWriter, *http.Request, string)
 }
 
@@ -78,6 +78,7 @@ func New(pool *pgxpool.Pool, origin string, dashboard func(http.ResponseWriter, 
 	// The original RP publishes the related-origin opt-in at /.well-known/webauthn.
 	related := *primary
 	related.origin = brand.Public
+	related.original = primary.web
 	related.web, err = passkeyServer(strings.ToLower(u.Hostname()), related.origin)
 	if err != nil {
 		return nil, err
@@ -263,8 +264,15 @@ func (h *handler) auth(w http.ResponseWriter, r *http.Request, token, path strin
 			return err
 		}
 		apihttp.DashboardJSON(w, 200, object{"slug": slug})
-	case "/app/auth/register/options", "/app/auth/login/options":
-		return h.issue(w, r, data, strings.Split(path, "/")[3])
+	case "/app/auth/register/options":
+		return h.registrationOptions(w, r, data)
+	case "/app/auth/login/options":
+		return h.loginOptions(w, r, false)
+	case "/app/auth/login/window-options":
+		if h.original == nil {
+			return missing
+		}
+		return h.loginOptions(w, r, true)
 	case "/app/auth/register/verify", "/app/auth/login/verify":
 		return h.verify(w, r, data, strings.Split(path, "/")[3], token)
 	default:
