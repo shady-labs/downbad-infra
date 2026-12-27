@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Service verification · 27 Dec 2026
+
+[Technical rebrand](https://github.com/shady-labs/downbad-interface/issues/125) · [Probe verification](https://github.com/shady-labs/downbad-infra/issues/157). CLI v1.1.5 matched both live installers on all four routes after #171. The web upstream uses api.pninefive.xyz. Both regional aliases produced signed samples. One 30-second scheduler remains. Production mail verification, test, simulated outage, recovery and opt-out passed. The mail owner still needs to confirm reply handling. Keep the old routes and sender available for independent rollback.
+
+On macOS a bare mktemp can put a probe build outside the test directory. Use an explicit staging template. Recheck both builds with TestIsolatedProbePackages and keep the signed live probes unchanged. No service or database migration is needed for this packaging fix. See [integration notes](https://github.com/shady-labs/downbad-interface/issues/127).
+
 ## Ongoing community probes · 27 Dec 2026
 
 [Community probes #132](https://github.com/shady-labs/downbad-interface/issues/132) · [Runbook](docs/community-pilot.md). A new link starts a 24-hour trial by default. Skip trial and later promotion require explicit ongoing consent before the signed mode proof can authorize a local Windows installation prompt. The invitation still expires in 15 minutes. Browser access ends 48 hours from issue. Existing guided and legacy trials retain their deadlines. Hourly maintenance clears ongoing readings older than 48 hours.

@@ -1,5 +1,7 @@
 # pninefive API
 
+**Regional packaging** · Run `sh scripts/package-probe.sh bom1` or `sh scripts/package-probe.sh sin1` from the repository root. Each build prints its own directory under `TMPDIR` (default `/tmp`). Deploy only that directory to the matching [regional project](docs/http-locations.md).
+
 **Service addresses** · Use [pninefive.xyz](https://pninefive.xyz) for the dashboard, CLI sign-in and MCP. Direct integrations can use [api.pninefive.xyz](https://api.pninefive.xyz/health). Keep each existing credential on its original host. See [routing and rollback](docs/service-routing.md), [radar history](docs/radar.md) and [email delivery](docs/email-alerts.md).
 
 **Guided invitations** · [God Mode → Community probes](https://pninefive.xyz/admin#probes) manages one Windows PC. New invitations default to 24 hours. With a fresh admin session, offer ongoing hosting through **Skip trial** or choose **Offer ongoing hosting** during a current trial. Both require explicit volunteer consent and separate local approval for a background service. [How access, pairing and withdrawal work](docs/community-pilot.md).
