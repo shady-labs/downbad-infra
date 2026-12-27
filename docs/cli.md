@@ -70,6 +70,8 @@ Append `--json` for compact output. The default is formatted JSON. Successful co
 | `health` | Public API and worker readiness |
 | `status`, `monitors list`, `monitors history ID --range 24h` | monitors:read |
 | `monitors create https://example.org --name Website --interval 120s` | monitors:write |
+| [`observations list ASSET_ID`](security-observations.md) | observations:read |
+| [`observations record event.json`](security-observations.md) | observations:write bound to that asset |
 | [`assets list`](security-inventory.md) | assets:read |
 | [`assets record host.json`](security-inventory.md) | assets:write |
 | `servers list`, `servers inspect ID` | servers:read |

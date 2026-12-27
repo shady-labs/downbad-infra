@@ -91,6 +91,18 @@ func Serve(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, workspace
 func serveResource(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, workspace, resource string) {
 	path := r.URL.EscapedPath()
 	q := request{slug: workspace, method: r.Method, path: path, r: r}
+	q.serve(w, pool, resource, "")
+}
+
+// ServeObservations is only called after developer scope authorization.
+// Generic workspace, legacy and browser routes cannot supply an issuing key.
+func ServeObservations(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, access postgres.DeveloperAccess) {
+	q := request{slug: access.Slug, method: r.Method, path: r.URL.EscapedPath(), r: r}
+	q.serve(w, pool, "observations", access.KeyID)
+}
+
+func (q *request) serve(w http.ResponseWriter, pool *pgxpool.Pool, resource, keyID string) {
+	path, r := q.path, q.r
 	// Parse before acquiring the database connection. Some actions (check now,
 	// test delivery) accept an empty body and intentionally skip this parser.
 	if r.Method == "PATCH" || r.Method == "POST" && !strings.HasSuffix(path, "/check") && !strings.HasSuffix(path, "/test") {
@@ -112,6 +124,11 @@ func serveResource(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, w
 		q.tx = tx
 		var err error
 		switch resource {
+		case "observations":
+			if keyID == "" {
+				return missing
+			}
+			response, err = q.observations(keyID)
 		case "assets":
 			response, err = q.assets()
 		case "email-alerts":

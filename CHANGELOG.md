@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add [versioned security observations](docs/security-observations.md) with asset-bound writes, independent history access and stable receipts. Inventory coverage now accounts for late results, expired evidence and disconnected sources.
+
 - Default to native pninefive.xyz credentials. Keep the original sign-in methods and offer optional session-bound enrollment after verified old-key sign-in. Keep legacy credentials valid after enrollment.
 
 - Add workspace [asset inventory and check freshness](docs/security-inventory.md) with independent read and write permissions and the CLI commands `assets record` and `assets list`. An inventory with no applicable enabled checks has no coverage score.
