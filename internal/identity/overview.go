@@ -14,8 +14,16 @@ var overviewQueries = []struct {
 	{"users", `SELECT u.id,u.handle,u.name,u.created,u.suspended,
         EXISTS(SELECT 1 FROM overline.platform_admins a WHERE a.user_id=u.id) AS admin,
         EXISTS(SELECT 1 FROM overline.platform_admins a WHERE a.user_id=u.id AND a.owner_since IS NOT NULL) AS owner,
-        (SELECT count(*)::int FROM overline.app_sessions s WHERE s.user_id=u.id AND s.expires>$1) AS sessions
-        FROM overline.app_users u ORDER BY u.created DESC`, true},
+        (SELECT count(*)::int FROM overline.app_sessions s WHERE s.user_id=u.id AND s.expires>$1) AS sessions,
+        CASE WHEN p.native_login IS NOT NULL THEN 'migrated'
+             WHEN p.known THEN 'pending' ELSE 'unknown' END AS passkey_status,
+        coalesce(p.native_saved,false) AS native_saved, p.legacy_login
+        FROM overline.app_users u LEFT JOIN (
+          SELECT user_id, bool_or(rp_scope IS NOT NULL) AS known, bool_or(rp_scope='native') AS native_saved,
+            max(last_sign_in) FILTER (WHERE rp_scope='native') AS native_login,
+            max(last_sign_in) FILTER (WHERE rp_scope='legacy') AS legacy_login
+          FROM overline.app_passkeys GROUP BY user_id
+        ) p ON p.user_id=u.id ORDER BY u.created DESC`, true},
 	{"workspaces", `SELECT w.slug,w.name,u.handle,w.page_enabled,
         coalesce(w.monitor_limit,CASE WHEN w.self_serve THEN 3 ELSE 100 END) AS monitor_limit,
         coalesce(w.hook_limit,CASE WHEN w.self_serve THEN 3 ELSE 25 END) AS hook_limit,
@@ -43,6 +51,7 @@ var overviewQueries = []struct {
         FROM overline.admin_audit a LEFT JOIN overline.app_users u ON u.id=a.actor
         WHERE a.created >= $1::bigint - 7776000000 ORDER BY a.created DESC,a.id LIMIT 100`, true},
 	{"settings", `SELECT
+        (SELECT value FROM overline.runtime WHERE key='passkey_tracking_since') AS passkey_tracking_since,
         (SELECT value FROM overline.runtime WHERE key='worker') AS heartbeat,
         (SELECT value FROM overline.runtime WHERE key='account_limit') AS capacity,
  (SELECT value FROM overline.runtime WHERE key='worker_completed') AS completed,

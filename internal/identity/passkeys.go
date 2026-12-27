@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
+	"github.com/shady-labs/cockblock-api/internal/brand"
 )
 
 var handlePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{2,31}$`)
@@ -125,6 +126,19 @@ type loginBinding struct {
 
 func (h *handler) binding(prompt *webauthn.WebAuthn) loginBinding {
 	return loginBinding{Issuer: h.origin, Window: prompt == h.original, RP: prompt.Config.RPID}
+}
+
+// Use only the server-selected, verified relying party. Both old-key flows
+// can finish on the new site, so request origin cannot classify a credential.
+func passkeyScope(prompt *webauthn.WebAuthn) string {
+	switch "https://" + prompt.Config.RPID {
+	case brand.Public:
+		return "native"
+	case brand.Pilot:
+		return "legacy"
+	default:
+		return ""
+	}
 }
 
 // Select exactly one verifier from server-stored state. Never select an RP
@@ -241,7 +255,7 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request, data []byte, ki
 		if err != nil || !bytes.Equal(cred.ID, parsed.RawID) || base64.RawURLEncoding.EncodeToString(cred.ID) != parsed.ID {
 			return invalid
 		}
-		if err = h.createAccount(ctx, user, cred, prior, token); err != nil {
+		if err = h.createAccount(ctx, user, cred, prior, token, passkeyScope(prompt)); err != nil {
 			return err
 		}
 		status = 201

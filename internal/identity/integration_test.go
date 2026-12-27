@@ -219,6 +219,36 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		defer exec("DELETE FROM overline.workspaces WHERE slug=$1", slug)
 		defer exec("DELETE FROM overline.app_users WHERE handle=$1", "pk"+prefix)
 		defer exec("DELETE FROM overline.admin_audit WHERE actor IN (SELECT id FROM overline.app_users WHERE handle=$1)", "pk"+prefix)
+
+		// Sign-in evidence is separate from creation and backup proof. Exercise
+		// pre-tracking keys by clearing the scope on the disposable account.
+		checkMigration := func(status string, nativeSaved, legacyUsed bool) any {
+			t.Helper()
+			view := parse(request(ownerToken, "/admin/overview", nil, 200))
+			if view["settings"].(object)["passkey_tracking_since"] == nil {
+				t.Fatal("missing tracking start")
+			}
+			for _, entry := range view["users"].([]any) {
+				row := entry.(object)
+				if row["handle"] != "pk"+prefix {
+					continue
+				}
+				if row["passkey_status"] != status || row["native_saved"] != nativeSaved || (row["legacy_login"] != nil) != legacyUsed {
+					t.Fatalf("wrong migration summary: %v %v %v", row["passkey_status"], row["native_saved"], row["legacy_login"])
+				}
+				for _, field := range []string{"rp_scope", "public_key", "credential", "counter", "passkeys", "last_used"} {
+					if _, ok := row[field]; ok {
+						t.Fatalf("unexpected admin field %s", field)
+					}
+				}
+				return row["legacy_login"]
+			}
+			t.Fatal("missing account")
+			return nil
+		}
+		checkMigration("pending", !legacy, false)
+		exec("UPDATE overline.app_passkeys SET rp_scope=NULL,last_used=$2 WHERE id=$1", encode(id), stamp)
+		checkMigration("unknown", false, false)
 		// Reuse a pilot credential from the related site. Keep testing rejected
 		// assertions and single-use challenge consumption on the new origin.
 		origin = brand.Public
@@ -242,6 +272,11 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 			cookie := login.Result().Cookies()[0]
 			verified := request("", "/app/auth/login/verify", body, status, cookie)
 			if status == 200 {
+				if legacy {
+					checkMigration("pending", false, true)
+				} else {
+					checkMigration("migrated", true, false)
+				}
 				if (parse(verified)["upgrade"] != nil) != legacy {
 					t.Fatal("unexpected upgrade prompt")
 				}
@@ -252,6 +287,9 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 				}
 			}
 			request("", "/app/auth/login/verify", body, 400, cookie)
+			if status == 401 {
+				checkMigration("unknown", false, false)
+			}
 		}
 		token := created.Result().Cookies()[0].Value
 		const backup = "/app/auth/passkeys/"
@@ -278,6 +316,10 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		}
 		if legacy {
 			origin = brand.Pilot
+		}
+		var oldLogin any
+		if legacy {
+			oldLogin = checkMigration("pending", false, true)
 		}
 		verifiedProof := assertion(parse(proof), 2)
 		origin = brand.Public
@@ -312,6 +354,9 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		}
 		request(token, backup+"verify", credential(object{"clientDataJSON": encode(client("create", options)), "attestationObject": encode(att)}), 200, reg.Result().Cookies()[0])
 		request(token, backup+"verify", object{}, 400, reg.Result().Cookies()[0])
+		if legacy && checkMigration("pending", true, true) != oldLogin {
+			t.Fatal("backup proof counted as a login")
+		}
 		if len(parse(request(token, backup+"list", object{}, 200))["passkeys"].([]any)) != 2 {
 			t.Fatal("missing backup")
 		}
@@ -329,6 +374,7 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		}
 		login := request("", "/app/auth/login/options", object{}, 200)
 		request("", "/app/auth/login/verify", assertion(parse(login), 1), 200, login.Result().Cookies()[0])
+		checkMigration("migrated", true, legacy)
 		// Reuse the original credential after adding and using a native backup.
 		if legacy {
 			key, id, rp = initialKey, initialID, initialRP
@@ -378,6 +424,9 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 			origin = brand.Pilot
 			original := request("", "/app/auth/login/options", object{}, 200)
 			request("", verify, assertion(parse(original), 4), 200, original.Result().Cookies()[0])
+			if checkMigration("migrated", true, true) == oldLogin {
+				t.Fatal("missing latest original-site sign-in")
+			}
 			origin = brand.Public
 		}
 		exec("UPDATE overline.app_sessions SET expires=0 WHERE token_hash=$1", digest(token))

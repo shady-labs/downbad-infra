@@ -161,7 +161,7 @@ func (h *handler) passkeyFlow(w http.ResponseWriter, r *http.Request, token, ste
 		if key.UserID != user.ID {
 			return fail(403, "Use a passkey for this account.")
 		}
-		tag, err := h.pool.Exec(ctx, "UPDATE overline.app_passkeys SET counter=$1,last_used=$5 WHERE id=$2 AND user_id=$3 AND counter=$4", next, key.ID, user.ID, key.Counter, time.Now().UnixMilli())
+		tag, err := h.pool.Exec(ctx, "UPDATE overline.app_passkeys SET counter=$1,last_used=$5,rp_scope=NULLIF($6,'') WHERE id=$2 AND user_id=$3 AND counter=$4", next, key.ID, user.ID, key.Counter, time.Now().UnixMilli(), passkeyScope(prompt))
 		if err != nil {
 			return err
 		}
@@ -192,8 +192,8 @@ func (h *handler) passkeyFlow(w http.ResponseWriter, r *http.Request, token, ste
 		if e != nil {
 			return e
 		}
-		tag, e := tx.Exec(ctx, `INSERT INTO overline.app_passkeys(id,user_id,public_key,counter,created)
- SELECT $1,$2,$3,$4,$5 WHERE (SELECT count(*) FROM overline.app_passkeys WHERE user_id=$2)<8 ON CONFLICT DO NOTHING`, parsed.ID, user.ID, cred.PublicKey, int64(cred.Authenticator.SignCount), time.Now().UnixMilli())
+		tag, e := tx.Exec(ctx, `INSERT INTO overline.app_passkeys(id,user_id,public_key,counter,created,rp_scope)
+ SELECT $1,$2,$3,$4,$5,NULLIF($6,'') WHERE (SELECT count(*) FROM overline.app_passkeys WHERE user_id=$2)<8 ON CONFLICT DO NOTHING`, parsed.ID, user.ID, cred.PublicKey, int64(cred.Authenticator.SignCount), time.Now().UnixMilli(), passkeyScope(prompt))
 		if e != nil {
 			return e
 		}

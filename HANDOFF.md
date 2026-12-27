@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Passkey migration evidence · 27 Dec 2026
+
+Part of [interface #126](https://github.com/shady-labs/downbad-interface/issues/126). API first, then the Users view. The production build applies additive migration 028. Existing credentials start unknown. A verified sign-in with a pninefive.xyz key marks the account migrated. Saving or proving a backup alone does not. Keep both domains working.
+
+Local vet, race tests, preview build, CLI builds and disposable TLS PostgreSQL passed, including a previous-API rehearsal on 028. Keep #160’s security observation migration 027 intact. Release owner should check CI, migration logs, both login hosts and worker health. Roll back the executable only if needed. Any gap in tracking requires a fresh observation period before considering retirement. [Operating guidance](docs/reliability.md#passkey-migration-evidence).
+
 ## Security observations · 27 Dec 2026
 
 [Infra #34](https://github.com/shady-labs/downbad-infra/issues/34) under [#80](https://github.com/shady-labs/downbad-infra/issues/80) adds [observation history](docs/security-observations.md) and coverage from authorized sources. [Inventory #153](https://github.com/shady-labs/downbad-infra/pull/153) shipped as 772e450 with migration 026, verified preflight and advancing worker health. This branch includes native passkeys from #154. Migration 027 adds the asset binding for dedicated writers and an append-only history. Manual metadata and existing scopes remain compatible. No collector is enabled. Findings and website checks stay with #35 and #36.
