@@ -13,6 +13,7 @@ import (
 // Inventory contains check timing metadata only. A result may have failed.
 // No check outcome, target credentials or optional telemetry belongs here.
 type assetCheck struct {
+	expired         bool   // Read-time evidence expiry, never part of an inventory write.
 	Name            string `json:"name"`
 	Supported       bool   `json:"supported"`
 	Enabled         bool   `json:"enabled"`
@@ -60,7 +61,7 @@ func inventoryCoverage(items []inventoryAsset, now int64) assetCoverage {
 			case c.LastResultAt == nil || *c.LastResultAt > now:
 				c.State = "pending"
 				out.Pending++
-			case now-*c.LastResultAt >= int64(c.FreshForSeconds)*1000:
+			case c.expired || now-*c.LastResultAt >= int64(c.FreshForSeconds)*1000:
 				c.State = "stale"
 				out.Stale++
 			default:
@@ -176,6 +177,9 @@ func (q *request) assets() (result, error) {
 			return result{}, err
 		}
 		now := time.Now().UnixMilli()
+		if err := q.applyObservations(items, now); err != nil {
+			return result{}, err
+		}
 		return ok(object{"items": items, "asOf": now, "coverage": inventoryCoverage(items, now)}), nil
 	case "POST":
 		if q.err != nil {

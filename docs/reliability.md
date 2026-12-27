@@ -68,7 +68,7 @@ Machine polling keeps its existing state. Additive `enrollmentState` distinguish
 
 ## Passkey migration evidence
 
-Migration 027 leaves older keys unclassified. Record only native or legacy scope from the verified relying party. The original window and related-origin flows both use the legacy key, even on pninefive.xyz. A successful registration or backup proof establishes scope. Only a successful login updates the separate sign-in timestamp in the session transaction. An old key used later updates legacy activity without undoing migration.
+Migration 028 leaves older keys unclassified. Record only native or legacy scope from the verified relying party. The original window and related-origin flows both use the legacy key, even on pninefive.xyz. A successful registration or backup proof establishes scope. Only a successful login updates the separate sign-in timestamp in the session transaction. An old key used later updates legacy activity without undoing migration.
 
 Only the authorized admin overview returns account status, native enrollment presence and last legacy sign-in. No credential IDs, public keys, labels or per-device details enter this summary. Unknown covers missing evidence. Pending covers known keys without a confirmed native login. Migrated requires a confirmed native login. The denominator includes every account, including suspended and unknown accounts.
 

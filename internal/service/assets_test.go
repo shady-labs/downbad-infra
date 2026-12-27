@@ -133,6 +133,16 @@ func checkAssets(t *testing.T, request assistantRequest, seed func(string, ...an
 	if data := request("GET", dashboard, second, "", "", origin, 200, other); !strings.Contains(data, "foreign") || strings.Contains(data, "platform") {
 		t.Fatal("cross-workspace read")
 	}
+	var asset, stage string
+	for _, a := range got.Items {
+		if a.Environment == "stage" {
+			stage = a.ID
+		}
+		if a.Environment == "prod" && a.Source == "manual" {
+			asset = a.ID
+		}
+	}
+	checkObservations(t, request, owner, other, first, second, legacy, cli, url, asset, stage)
 	// At capacity an existing source can still update without truncating coverage.
 	seed(`INSERT INTO overline.security_assets(workspace,id,environment,source,source_id,kind,name,owner,checks)
         SELECT $1,'seed-'||i,'dev','seed',i::text,'service','fixture','qa','[]'::jsonb

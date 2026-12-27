@@ -1,6 +1,6 @@
 # Security inventory and fresh coverage
 
-Register a domain, service, host or identity that your team is authorized to track. No uptime monitor or agent is required. Registration makes no network requests to the asset and leaves [optional telemetry](optional-telemetry.md) off. This inventory stores the latest operator-supplied check metadata. It cannot verify source provenance or establish health. [Observation ingestion](https://github.com/shady-labs/downbad-infra/issues/34) is separate.
+Register a domain, service, host or identity that your team is authorized to track. No uptime monitor or agent is required. Registration makes no network requests to the asset and leaves [optional telemetry](optional-telemetry.md) off. The inventory combines manual check timestamps with [observations from asset-bound writers](security-observations.md). The newer source time wins, with an observation taking precedence on a tie. Expired evidence is stale and a gap or disconnected writer leaves the check pending. Coverage alone cannot establish health.
 
 ## Try one asset
 

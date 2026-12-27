@@ -19,9 +19,10 @@ import (
 )
 
 type keyRequest struct {
-	Name   string   `json:"name"`
-	Scopes []string `json:"scopes"`
-	Days   int      `json:"expiresInDays"`
+	Name    string   `json:"name"`
+	Scopes  []string `json:"scopes"`
+	Days    int      `json:"expiresInDays"`
+	AssetID string   `json:"observationAssetId"`
 }
 
 func parseKey(data []byte) (keyRequest, error) {
@@ -47,16 +48,24 @@ func parseKey(data []byte) (keyRequest, error) {
 		}
 		switch scope {
 		case "monitors:read", "monitors:write", "incidents:read", "incidents:write", "servers:read",
-			"status:read", "status:write", "alerts:read", "alerts:write", "deployments:read", "deployments:write", "assets:read", "assets:write":
+			"status:read", "status:write", "alerts:read", "alerts:write", "deployments:read", "deployments:write", "assets:read", "assets:write",
+			"observations:read", "observations:write":
 		default:
 			return input, fail(400, "Choose a supported scope.")
 		}
+	}
+	if slices.Contains(input.Scopes, "observations:write") {
+		if len(input.Scopes) != 1 || uuid.Validate(input.AssetID) != nil {
+			return input, fail(400, "Bind a dedicated observation writer to one asset.")
+		}
+	} else if input.AssetID != "" {
+		return input, fail(400, "Only an observation writer can bind an asset.")
 	}
 	return input, nil
 }
 
 const developerPath = "/app/api/developers"
-const keyFields = `id,name,client,scopes,created,expires,last_used AS "lastUsed",revoked`
+const keyFields = `id,name,client,scopes,created,expires,last_used AS "lastUsed",revoked,observation_asset_id AS "observationAssetId"`
 
 func collect(ctx context.Context, tx pgx.Tx, query string, slug string) ([]object, error) {
 	rows, err := tx.Query(ctx, query, slug)
@@ -159,11 +168,24 @@ func (h *handler) developers(w http.ResponseWriter, r *http.Request, path, slug,
 		if err := checkIssuance(ctx, tx, slug, user, now); err != nil {
 			return err
 		}
+		if input.AssetID != "" {
+			expected := r.Header.Values("X-Downbad-Workspace")
+			if len(expected) != 1 || expected[0] != slug {
+				return fail(403, "Confirm the current workspace before connecting a source.")
+			}
+			var exists bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM overline.security_assets WHERE workspace=$1 AND id=$2)", slug, input.AssetID).Scan(&exists); err != nil {
+				return err
+			}
+			if !exists {
+				return missing
+			}
+		}
 		token := "dbk_" + opaque()
 		id = uuid.NewString()
 		expires := now + int64(input.Days)*86400000
-		rows, err := tx.Query(ctx, `INSERT INTO overline.developer_keys (workspace,issuer,id,name,token_hash,scopes,created,expires)
-   VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING `+keyFields, slug, user, id, input.Name, digest(token), input.Scopes, now, expires)
+		rows, err := tx.Query(ctx, `INSERT INTO overline.developer_keys (workspace,issuer,id,name,token_hash,scopes,created,expires,observation_asset_id)
+   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,'')) RETURNING `+keyFields, slug, user, id, input.Name, digest(token), input.Scopes, now, expires, input.AssetID)
 		if err != nil {
 			return err
 		}
