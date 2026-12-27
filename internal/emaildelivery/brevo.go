@@ -35,10 +35,14 @@ type Settings struct {
 }
 
 type Payload struct {
-	Resource string   `json:"resource"`
-	Name     string   `json:"name"`
-	Problems []string `json:"problems,omitempty"`
-	Since    int64    `json:"since,omitempty"`
+	Resource       string   `json:"resource"`
+	Name           string   `json:"name"`
+	Problems       []string `json:"problems,omitempty"`
+	Since          int64    `json:"since,omitempty"`
+	LastReport     int64    `json:"lastReport,omitempty"`
+	ReportsResumed bool     `json:"reportsResumed,omitempty"`
+	HTTPStatus     int      `json:"httpStatus,omitempty"`
+	TimedOut       bool     `json:"timedOut,omitempty"`
 }
 
 type delivery struct {
@@ -108,6 +112,7 @@ func label(input string) string {
 type content struct {
 	Title, Body, CTA, Link, Time              string
 	Origin, Workspace, Expiry, Note, StopLink string
+	Details                                  []string
 }
 
 //go:embed alert.html
@@ -117,6 +122,9 @@ var htmlEmail = template.Must(template.New("alert").Parse(alertTemplate))
 
 func (c content) plainText() string {
 	lines := []string{c.Title, "", c.Body}
+	if len(c.Details) > 0 {
+		lines = append(append(lines, ""), c.Details...)
+	}
 	if c.Expiry != "" {
 		lines = append(lines, "This link expires at "+c.Expiry+".")
 	}
@@ -128,6 +136,10 @@ func (c content) plainText() string {
 		lines = append(lines, "", "Stop alerts from this workspace", c.StopLink)
 	}
 	return strings.Join(lines, "\n")
+}
+
+func alertTime(ms int64) string {
+	return time.UnixMilli(ms).UTC().Format("02 Jan 2006 15:04:05 UTC")
 }
 
 func (s *Sender) render(workspace string, d delivery) (content, error) {
@@ -155,22 +167,53 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 		if d.event == "down" || d.event == "recovery" {
 			c.CTA = "View monitors"
 			c.Link = s.origin + "/app#monitors"
+			if d.data.Resource != "" {
+				c.CTA = "View monitor"
+				c.Link += "?monitor=" + url.QueryEscape(d.data.Resource)
+			}
 		} else {
 			c.CTA = "View infrastructure"
 			c.Link = s.origin + "/app#infrastructure"
+			if d.data.Resource != "" {
+				c.CTA = "View server"
+				c.Link += "?server=" + url.QueryEscape(d.data.Resource)
+			}
 		}
 		switch d.event {
 		case "down":
 			c.Title = name + " is down"
 			c.Body = "Availability checks detected an outage."
+			switch {
+			case d.data.HTTPStatus >= 100 && d.data.HTTPStatus <= 599:
+				c.Body = fmt.Sprintf("The latest failing check returned HTTP %d.", d.data.HTTPStatus)
+			case d.data.TimedOut:
+				c.Body = "The latest check timed out."
+			}
+			c.Details = []string{"Detected at " + alertTime(d.created)}
 		case "infrastructure":
 			c.Title = name + " needs attention"
 			c.Body = strings.Join(d.data.Problems, ", ")
-		default:
+			c.Details = []string{"Detected at " + alertTime(d.created)}
+			if d.data.LastReport > 0 && d.created > d.data.LastReport {
+				c.Body = fmt.Sprintf("No agent heartbeat received for %d seconds.", (d.created-d.data.LastReport)/1000)
+				c.Details = append(c.Details, "Last agent report at "+alertTime(d.data.LastReport))
+			}
+		case "recovery", "infrastructure_recovery":
 			c.Title = name + " has recovered"
-			c.Body = "All clear."
+			c.Body = "The conditions that triggered the alert have cleared."
+			if d.event == "recovery" {
+				c.Body = "Monitoring checks are passing again."
+			} else if d.data.ReportsResumed {
+				c.Body = "Agent reports resumed."
+			}
+			c.Details = []string{"Recovered at " + alertTime(d.created)}
 			if d.data.Since > 0 && d.created >= d.data.Since {
-				c.Body = "We observed the issue for " + (time.Duration(d.created-d.data.Since) * time.Millisecond).Round(time.Second).String() + "."
+				duration := (time.Duration(d.created-d.data.Since) * time.Millisecond).Round(time.Second)
+				c.Details = []string{
+					"Detected at " + alertTime(d.data.Since),
+					"Recovered at " + alertTime(d.created),
+					"Observed duration " + duration.String(),
+				}
 			}
 		}
 	default:

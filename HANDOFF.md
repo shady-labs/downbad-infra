@@ -1,5 +1,9 @@
 # down bad API handoff
 
+## Outage and recovery email details · 27 Dec 2026
+
+The email worker captures heartbeat gaps and approved HTTP failure details at alert time. Both message formats include UTC timestamps and a link to the affected server or monitor. Recovery emails include the observed duration. The regression cases cover queued payloads, HTML and plain text, and the exclusion of raw probe details. GitHub CI runs the disposable TLS PostgreSQL suite before pilot rollout. Verify the updated outage and recovery separately in the test inbox after deployment. The API rollout has no migration or agent upgrade.
+
 ## Workspace validation · 27 Dec 2026
 
 The production API at [#136](https://github.com/shady-labs/downbad-infra/pull/136) served both verified CLI v1.1.3 scripts. Worker and API health passed after rollout. The independent web follow-up covers enrollment wording and narrow layouts.

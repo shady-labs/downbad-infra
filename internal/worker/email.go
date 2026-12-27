@@ -167,6 +167,8 @@ func (s *emailState) transition(rule emailRule, issues []string, now int64) (str
 type emailResource struct {
 	ID, Name, Status string
 	History          []sample
+	HTTPStatus       int
+	TimedOut         bool
 }
 
 func inspectRule(ctx context.Context, tx pgx.Tx, workspace string, rule emailRule, resources []emailResource, now int64) error {
@@ -202,6 +204,7 @@ func inspectRule(ctx context.Context, tx pgx.Tx, workspace string, rule emailRul
 		} else if item.Status == "down" {
 			issues = []string{"Monitor down"}
 		}
+		wasOffline := slices.Contains(s.Notified, "Server offline")
 		event, since := s.transition(rule, issues, now)
 		if s.equal(prev[item.ID]) {
 			delete(prev, item.ID)
@@ -218,6 +221,16 @@ func inspectRule(ctx context.Context, tx pgx.Tx, workspace string, rule emailRul
 		}
 		if event != "" {
 			payload := emaildelivery.Payload{Resource: item.ID, Name: item.Name, Problems: issues, Since: since}
+			switch event {
+			case "down":
+				payload.HTTPStatus, payload.TimedOut = item.HTTPStatus, item.TimedOut
+			case "infrastructure":
+				if slices.Contains(issues, "Server offline") && len(item.History) > 0 {
+					payload.LastReport = item.History[len(item.History)-1].Time
+				}
+			case "infrastructure_recovery":
+				payload.ReportsResumed = wasOffline
+			}
 			encoded, err := json.Marshal(payload)
 			if err != nil {
 				return err
@@ -252,9 +265,16 @@ func (w *Worker) inspectEmail(ctx context.Context, workspace string, now int64) 
 		loaded := map[string][]emailResource{}
 		for _, rule := range rules {
 			if _, ok := loaded[rule.Source]; !ok {
-				query := `SELECT id,name,state,'[]'::jsonb FROM overline.monitors WHERE workspace=$1 AND NOT paused AND coverage_gap IS NULL AND checked IS NOT NULL AND state IN ('operational','degraded','down') ORDER BY id FOR SHARE`
+				query := `SELECT m.id,m.name,m.state,'[]'::jsonb,COALESCE(c.http_status,0),COALESCE(c.timed_out,false)
+ FROM overline.monitors m
+ LEFT JOIN LATERAL (
+   SELECT http_status,detail='Check timed out' AS timed_out FROM overline.checks
+   WHERE workspace=m.workspace AND monitor=m.id AND time=m.checked AND state='down' LIMIT 1
+ ) c ON m.state='down'
+ WHERE m.workspace=$1 AND NOT m.paused AND m.coverage_gap IS NULL AND m.checked IS NOT NULL
+   AND m.state IN ('operational','degraded','down') ORDER BY m.id FOR SHARE OF m`
 				if rule.Source == "servers" {
-					query = "SELECT id,name,'',history FROM overline.servers WHERE workspace=$1"
+					query = "SELECT id,name,'',history,0,false FROM overline.servers WHERE workspace=$1"
 				}
 				rows, err = tx.Query(ctx, query, workspace)
 				if err != nil {

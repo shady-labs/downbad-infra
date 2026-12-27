@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Include heartbeat gaps, HTTP failure details, UTC timestamps, observed recovery duration and links to the affected resource in outage and recovery emails.
+
 - Add regression coverage for stopping alerts after the worker claims a batch but before it hands messages to the email provider.
 
 - Promote [CLI v1.1.3](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.3) for shell and PowerShell. The MCP bridge now advises reauthentication for rejected credentials, permission review for denied access and retry for throttling or temporary failures.
