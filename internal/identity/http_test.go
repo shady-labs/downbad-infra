@@ -20,7 +20,14 @@ func TestOriginAndCookiePolicy(t *testing.T) {
 			t.Fatal(err)
 		}
 		h := app.(*handler)
-		for _, path := range []string{"/app/api/monitors", "/admin/manage", "/app/auth/login/options"} {
+		window := httptest.NewRequest("POST", "/app/auth/login/window-options", nil)
+		window.Header.Set("Origin", origin)
+		blocked := httptest.NewRecorder()
+		h.ServeHTTP(blocked, window)
+		if blocked.Code != 404 {
+			t.Fatal("passkey window enabled outside the hosted origin pair")
+		}
+		for _, path := range []string{"/app/api/monitors", "/admin/manage", "/app/auth/login/options", "/app/auth/login/window-options"} {
 			for _, other := range []string{"", "null", origin + ".other.example"} {
 				req := httptest.NewRequest("POST", path, nil)
 				req.Header.Set("Origin", other)

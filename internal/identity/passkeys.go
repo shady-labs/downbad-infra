@@ -93,36 +93,40 @@ func (h *handler) clientID(r *http.Request) string {
 	return "unknown"
 }
 
-func (h *handler) issue(w http.ResponseWriter, r *http.Request, data []byte, kind string) error {
-	var user account
-	var challenge string
-	var options any
-	if kind == "register" {
-		input, err := createInput(data)
-		if err != nil {
-			return err
-		}
-		if err = available(r.Context(), h.pool, input.Handle); err != nil {
-			return err
-		}
-		user = input
-		creation, session, err := h.web.BeginRegistration(user,
-			webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired),
-			webauthn.WithCredentialParameters(algorithms()),
-			webauthn.WithExtensions(webauthn.WithExtensionCredProps()))
-		if err != nil {
-			return err
-		}
-		challenge, options = session.Challenge, creation.Response
-	} else {
-		login, session, err := h.web.BeginDiscoverableLogin()
-		if err != nil {
-			return err
-		}
-		challenge, options = session.Challenge, login.Response
+func (h *handler) registrationOptions(w http.ResponseWriter, r *http.Request, data []byte) error {
+	input, err := createInput(data)
+	if err != nil {
+		return err
 	}
-	return h.issueChallenge(w, r, kind, challenge, options, user)
+	if err = available(r.Context(), h.pool, input.Handle); err != nil {
+		return err
+	}
+	user := input
+	creation, session, err := h.web.BeginRegistration(user,
+		webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired),
+		webauthn.WithCredentialParameters(algorithms()),
+		webauthn.WithExtensions(webauthn.WithExtensionCredProps()))
+	if err != nil {
+		return err
+	}
+	return h.issueChallenge(w, r, "register", session.Challenge, creation.Response, user)
 }
+
+// The issuing site owns the challenge cookie and session. Only a dedicated
+// window challenge on the related site expects a signature from the original RP.
+type loginBinding struct {
+	Issuer string `json:"issuer"`
+	Window bool   `json:"window"`
+}
+
+func (h *handler) loginOptions(w http.ResponseWriter, r *http.Request, window bool) error {
+	login, session, err := h.web.BeginDiscoverableLogin()
+	if err != nil {
+		return err
+	}
+	return h.issueChallenge(w, r, "login", session.Challenge, login.Response, loginBinding{Issuer: h.origin, Window: window})
+}
+
 func (h *handler) issueChallenge(w http.ResponseWriter, r *http.Request, kind, challenge string, options, user any) error {
 	ctx := r.Context()
 	payload, err := json.Marshal(user)
@@ -164,7 +168,10 @@ func (h *handler) issueChallenge(w http.ResponseWriter, r *http.Request, kind, c
 
 func (h *handler) verify(w http.ResponseWriter, r *http.Request, data []byte, kind, prior string) error {
 	ctx := r.Context()
-	var user account
+	var state struct {
+		account
+		loginBinding
+	}
 	var challenge string
 	// Consume before validation, including failed ceremonies. The browser can retry
 	// only by requesting a fresh challenge.
@@ -175,7 +182,7 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request, data []byte, ki
 	}
 	err := h.pool.QueryRow(ctx, `DELETE FROM overline.app_challenges
   WHERE token_hash=$1 AND kind=$2 AND expires>$3 RETURNING challenge,context`,
-		digest(challengeToken), kind, time.Now().UnixMilli()).Scan(&challenge, &user)
+		digest(challengeToken), kind, time.Now().UnixMilli()).Scan(&challenge, &state)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return expired
 	}
@@ -185,6 +192,7 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request, data []byte, ki
 	token := opaque()
 	status := 200
 	if kind == "register" {
+		user := state.account
 		invalid := fail(400, "Passkey registration could not be verified. Start again.")
 		parsed, err := protocol.ParseCredentialCreationResponseBytes(data)
 		if err != nil || user.ID == "" {
@@ -203,8 +211,21 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request, data []byte, ki
 			return err
 		}
 		status = 201
-	} else if err = h.authenticate(ctx, data, challenge, prior, token); err != nil {
-		return err
+	} else {
+		// Pre-deploy challenges have no issuer. They may only use direct login.
+		if state.Issuer != h.origin && (state.Issuer != "" || state.Window) {
+			return expired
+		}
+		verifier := *h
+		if state.Window {
+			if h.original == nil {
+				return expired
+			}
+			verifier.web = h.original
+		}
+		if err = verifier.authenticate(ctx, data, challenge, prior, token); err != nil {
+			return err
+		}
 	}
 	h.setCookie(w, h.sessionName, token, sessionLife)
 	h.setCookie(w, h.challengeName, "", 0)

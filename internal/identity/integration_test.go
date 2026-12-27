@@ -302,6 +302,37 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		}
 		login := request("", "/app/auth/login/options", object{}, 200)
 		request("", "/app/auth/login/verify", assertion(parse(login), 1), 200, login.Result().Cookies()[0])
+		// An original-site assertion finishes only a window challenge issued
+		// and redeemed by pninefive. It must not broaden normal sign-in.
+		const win = "/app/auth/login/window-options"
+		const verify = "/app/auth/login/verify"
+		origin = brand.Pilot
+		request("", win, object{}, 404)
+		for _, tc := range []struct {
+			options, prompt, finish string
+			status                  int
+		}{
+			{"/app/auth/login/options", brand.Pilot, brand.Public, 401},
+			{win, brand.Public, brand.Public, 401},
+			{win, brand.Pilot, brand.Pilot, 400},
+			{win, brand.Pilot, brand.Public, 200},
+		} {
+			origin = brand.Public
+			attempt := request("", tc.options, object{}, 200)
+			cookie := attempt.Result().Cookies()[0]
+			origin = tc.prompt
+			proof := assertion(parse(attempt), 2)
+			origin = tc.finish
+			result := request("", verify, proof, tc.status, cookie)
+			if tc.status == 200 {
+				session := parse(request(result.Result().Cookies()[0].Value, "/app/auth/session", nil, 200))
+				if session["workspace"].(object)["slug"] != slug {
+					t.Fatal("passkey window lost existing workspace")
+				}
+			}
+			origin = brand.Public
+			request("", verify, proof, 400, cookie)
+		}
 		exec("UPDATE overline.app_sessions SET expires=0 WHERE token_hash=$1", digest(token))
 		request(token, backup+"options", object{}, 401)
 	}
