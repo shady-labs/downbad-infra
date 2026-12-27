@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shady-labs/cockblock-api/internal/brand"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 )
 
@@ -60,6 +61,15 @@ func TestDeveloperPermissions(t *testing.T) {
 }
 
 func TestDeveloperLifecycle(t *testing.T) {
+	t.Run("local", func(t *testing.T) {
+		developerLifecycle(t, "http://localhost:3000", "http://localhost:3000", "overline-session")
+	})
+	t.Run("hosted", func(t *testing.T) { developerLifecycle(t, brand.Pilot, brand.Public, "__Host-overline-session") })
+}
+
+// All requests stay inside the test router. Change only the expected browser
+// origin and cookie name, leaving negative origins and missing headers intact.
+func developerLifecycle(t *testing.T, configured, browser, cookie string) {
 	ctx := t.Context()
 	var target string
 	connect := func(name string) *postgres.Store {
@@ -86,7 +96,7 @@ func TestDeveloperLifecycle(t *testing.T) {
 	s := connect("OVERLINE_GO_TEST_DATABASE_URL")
 	admin := connect("TEST_ADMIN_URL").Pool()
 	const origin = "http://localhost:3000"
-	router, err := New(s, nil, origin, "", slog.Default())
+	router, err := New(s, nil, configured, "", slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,10 +141,13 @@ func TestDeveloperLifecycle(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Accept", "application/json, text/event-stream")
 		if session != "" {
-			r.AddCookie(&http.Cookie{Name: "overline-session", Value: session})
+			r.AddCookie(&http.Cookie{Name: cookie, Value: session})
 		}
 		if key != "" {
 			r.Header.Set("Authorization", "Bearer "+key)
+		}
+		if from == origin {
+			from = browser
 		}
 		if from != "" {
 			r.Header.Set("Origin", from)

@@ -21,7 +21,7 @@ Keep version evidence on accepted reports, helper observations on the server tok
 Review [the quality contracts](docs/reliability.md) before changing monitor edits, server enrollment, webhook dispatch or backup passkeys. Maintain separate clocks for request generation, observation and cycle completion. Keep expired enrollment recovery fenced by workspace, ID, name, original ticket and empty history. Require independent review for changes to passkey verification. Keep one browser-only assertion path through go-webauthn, preserve required presence and user verification, and run TestStoredMLDSA44Assertion alongside the database-backed ES256 ceremonies. Rehearse the previous executable against the new migration before promotion.
 
 
-Keep the CLI release candidate in `internal/cliinstall/VERSION` separate from the hosted installer pin in `SERVED_VERSION`. Promote the served pin only after authorized publication and verification of all assets.
+Keep the CLI release candidate in `internal/cliinstall/VERSION` separate from the hosted installer pin in `SERVED_VERSION`. Promote the served pin only after authorized publication and verification of all assets. Use a `test/published-cli` branch for promotion. Require the three hosted checks for clean install, upgrade, backup and reinstall before merging the pin.
 
 ## Sprint 4.6 machine connections
 

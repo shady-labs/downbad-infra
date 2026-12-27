@@ -43,3 +43,24 @@ jobs:
           cache: false
       - shell: pwsh
         run: ./scripts/test-cli.ps1
+
+  verify-published-cli:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'test/published-cli')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install the previous signed CLI, upgrade, verify and reinstall
+        shell: pwsh
+        env:
+          BASE_COMMIT: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+          HOST_KIND: ${{ runner.environment }}
+        run: ./scripts/check-published-cli.ps1

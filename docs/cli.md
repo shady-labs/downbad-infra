@@ -132,7 +132,9 @@ script=$(curl -qfsS https://pninefive.xyz/cli/install.sh) && sh -c "$script"
 Invoke-RestMethod -Uri 'https://pninefive.xyz/cli/install.ps1' -MaximumRedirection 0 -ErrorAction Stop | Invoke-Expression
 ```
 
-Both installers target [v1.1.3](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.3). To upgrade, close any running CLI bridge, rerun the installer and restart the client. Existing configuration and grants remain in place.
+New sign-ins use [pninefive](https://pninefive.xyz). A saved CLI or MCP grant continues to use its original host. Leave `DOWNBAD_URL` unset to reuse that grant. A new host requires a fresh login. Never copy credentials between origins.
+
+Both installers target [v1.1.4](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.4). To upgrade, close any running CLI bridge, rerun the installer and restart the client. Existing configuration and grants remain in place.
 
 When using the MCP bridge, run `downbad login --mcp` for an authentication error (401). For a 403 check the connected workspace and permissions. Wait before retrying a 429. Retry a temporary service failure or unreadable reply later. These errors do not by themselves require replacing credentials.
 
