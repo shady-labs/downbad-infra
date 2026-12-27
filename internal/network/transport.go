@@ -63,7 +63,9 @@ func (t transport) dialPublic(ctx context.Context, network, address string) (net
 	if literal, err := netip.ParseAddr(host); err == nil {
 		ips = []netip.Addr{literal}
 	} else {
+		mark(ctx, func(r *recorder) *time.Time { return &r.dnsStart })
 		ips, err = t.lookup(ctx, "ip", host)
+		mark(ctx, func(r *recorder) *time.Time { return &r.dnsDone })
 		if err != nil {
 			return nil, err
 		}
@@ -81,7 +83,12 @@ func (t transport) dialPublic(ctx context.Context, network, address string) (net
 			return nil, errRestricted
 		}
 	}
-	return t.dial(ctx, "tcp", net.JoinHostPort(ips[0].String(), port))
+	mark(ctx, func(r *recorder) *time.Time { return &r.connStart })
+	conn, err := t.dial(ctx, "tcp", net.JoinHostPort(ips[0].String(), port))
+	if err == nil {
+		mark(ctx, func(r *recorder) *time.Time { return &r.connDone })
+	}
+	return conn, err
 }
 
 // RoundTrip intentionally does not follow redirects. Each HTTP request retains
@@ -169,6 +176,19 @@ type Result struct {
 	State    string
 	Latency  *int
 	Detail   string
+	Phases   *Timings `json:",omitempty"`
+}
+
+// Classify applies the monitor's positive-response limit. A 2xx at or above a
+// non-zero slow limit is degraded; any other status is down.
+func Classify(code, ms, slow int) string {
+	switch {
+	case code != 0 && (code < 200 || code >= 300):
+		return "down"
+	case slow > 0 && ms >= slow:
+		return "degraded"
+	}
+	return "operational"
 }
 
 func Probe(ctx context.Context, kind, target string, timeout time.Duration, slow int) Result {
@@ -179,6 +199,8 @@ func (t transport) probe(ctx context.Context, kind, target string, timeout time.
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	ctx, rec := withRecorder(ctx, start)
+	elapsed := func() int { return int(time.Since(start).Round(time.Millisecond).Milliseconds()) }
 	var err error
 	var code int
 	detail := "TCP connection accepted"
@@ -193,19 +215,17 @@ func (t transport) probe(ctx context.Context, kind, target string, timeout time.
 	} else {
 		code, err = t.request(ctx, target, nil)
 		detail = "HTTP " + strconv.Itoa(code)
-		if err == nil && (code < 200 || code >= 300) {
-			return Result{State: "down", Code: code, Duration: new(int(time.Since(start).Round(time.Millisecond).Milliseconds())), Detail: detail}
-		}
 	}
+	ms := elapsed()
+	phases := rec.timings()
 	if err != nil {
-		return Result{State: "down", Duration: new(int(time.Since(start).Round(time.Millisecond).Milliseconds())), Detail: failure(ctx, err, "Check")}
+		return Result{State: "down", Duration: &ms, Detail: failure(ctx, err, "Check"), Phases: phases}
 	}
-	ms := int(time.Since(start).Round(time.Millisecond).Milliseconds())
-	state := "operational"
-	if slow > 0 && ms >= slow {
-		state = "degraded"
+	state := Classify(code, ms, slow)
+	if state == "down" {
+		return Result{State: state, Code: code, Duration: &ms, Detail: detail, Phases: phases}
 	}
-	return Result{State: state, Code: code, Duration: &ms, Latency: &ms, Detail: detail}
+	return Result{State: state, Code: code, Duration: &ms, Latency: &ms, Detail: detail, Phases: phases}
 }
 
 func Send(ctx context.Context, item outbox.Delivery) outbox.Result {

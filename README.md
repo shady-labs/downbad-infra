@@ -245,7 +245,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 | `GET, POST /v1/monitors` | List or create monitors |
 | `GET, PATCH, DELETE /v1/monitors/{id}` | Read, edit, pause, resume, or delete a monitor |
 | `POST /v1/monitors/{id}/check` | Queue a check, subject to the monitor’s rate limits |
-| `GET /v1/monitors/{id}/checks` | Read history with optional `limit` and `before` parameters |
+| `GET /v1/monitors/{id}/checks` | Read history with optional `limit` and `before` parameters. HTTP checks include region, status, duration, threshold and, from migration 025, per-phase `phases` timings ([details](docs/http-locations.md)) |
 | `POST /heartbeat/{token}` | Record a successful scheduled job |
 | `GET, POST /v1/webhooks` | List or create webhook rules. Use `event: "infrastructure"` without a monitor ID for all servers |
 | `PATCH, DELETE /v1/webhooks/{id}` | Enable, disable, or delete a rule |

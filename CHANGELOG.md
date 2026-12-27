@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record where each HTTP check spent its time ([#125](https://github.com/shady-labs/downbad-infra/issues/125)). Migration 025 adds DNS, connect, TLS and cumulative time-to-first-byte columns to checks, and `GET /v1/monitors/{id}/checks` returns them as `phases`. Inapplicable or unreached phases are omitted and historical rows stay unknown. The degraded threshold is unchanged (2xx at or above a positive limit) and is now shared with the remote probe receipt check.
+
 - Serve an embeddable status badge at `/status/{slug}/badge/{componentId}.svg` for published monitors and manual components ([#67](https://github.com/shady-labs/downbad-infra/issues/67)). Stale or missing readings show `unknown`, caching never outlasts the stale cutoff and private, removed or cross-workspace components return 404. No migration.
 
 - Include heartbeat gaps, HTTP failure details, UTC timestamps, observed recovery duration and links to the affected resource in outage and recovery emails.

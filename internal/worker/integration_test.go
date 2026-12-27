@@ -415,7 +415,8 @@ func TestRemoteCoverage(t *testing.T) {
 		f.now = f.now.Add(301 * time.Second)
 		m = f.claim()
 	}
-	down := network.Result{Region: "bom1", State: "down", Code: 503, Duration: new(18), Detail: "HTTP 503"}
+	down := network.Result{Region: "bom1", State: "down", Code: 503, Duration: new(18), Detail: "HTTP 503",
+		Phases: &network.Timings{DNSMs: new(2), ConnectMs: new(4), FirstByteMs: new(15)}}
 	f.exec("UPDATE overline.monitors SET region='iad1' WHERE workspace=$1")
 	if err := f.recordCheck(f.ctx, m, down, f.now.UnixMilli()); err != nil {
 		t.Fatal(err)
@@ -429,4 +430,9 @@ func TestRemoteCoverage(t *testing.T) {
 	f.count("checks", 1)
 	f.count("incidents", 1)
 	f.count("outbox", 1)
+	var stored bool
+	if err := f.pool.QueryRow(f.ctx, `SELECT dns_ms=2 AND connect_ms=4 AND tls_ms IS NULL AND first_byte_ms=15 AND duration_ms=18
+ FROM overline.checks WHERE workspace=$1`, f.workspace).Scan(&stored); err != nil || !stored {
+		t.Fatal("phase timings not stored", err)
+	}
 }

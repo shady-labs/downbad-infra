@@ -144,7 +144,7 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 		if m.Region != regional.Default {
 			due = now + int64(m.Period)*1000
 		}
-		var actual, slow, code, duration any
+		var actual, slow, code, duration, dns, connect, handshake, firstByte any
 		if m.Kind == "http" {
 			local := m.Region == regional.Default && result.Region == "local" && os.Getenv("VERCEL") == "" && os.Getenv("VERCEL_REGION") == ""
 			if result.State == "" || (!local && result.Region != m.Region) {
@@ -155,12 +155,15 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 				actual = result.Region
 			}
 			slow, duration = m.Slow, result.Duration
+			if p := result.Phases; p != nil {
+				dns, connect, handshake, firstByte = p.DNSMs, p.ConnectMs, p.TLSMs, p.FirstByteMs
+			}
 			if result.Code > 0 {
 				code = result.Code
 			}
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO overline.checks(workspace,monitor,time,state,latency,detail,probe_region,slow_ms,http_status,duration_ms)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, m.Workspace, m.ID, now, result.State, result.Latency, result.Detail, actual, slow, code, duration)
+		_, err = tx.Exec(ctx, `INSERT INTO overline.checks(workspace,monitor,time,state,latency,detail,probe_region,slow_ms,http_status,duration_ms,dns_ms,connect_ms,tls_ms,first_byte_ms)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, m.Workspace, m.ID, now, result.State, result.Latency, result.Detail, actual, slow, code, duration, dns, connect, handshake, firstByte)
 		if err != nil {
 			return err
 		}
