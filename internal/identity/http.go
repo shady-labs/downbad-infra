@@ -21,6 +21,7 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
+	"github.com/shady-labs/cockblock-api/internal/brand"
 )
 
 const sessionLife = 7 * 24 * time.Hour
@@ -65,11 +66,29 @@ func New(pool *pgxpool.Pool, origin string, dashboard func(http.ResponseWriter, 
 	if u.Scheme == "https" {
 		prefix = "__Host-overline-"
 	}
-	return &handler{
+	primary := &handler{
 		pool: pool, origin: origin, web: web, dashboard: dashboard,
 		sessionName: prefix + "session", challengeName: prefix + "challenge",
 		secure: u.Scheme == "https", vercel: vercel, scheduled: os.Getenv("OVERLINE_TICK_SECRET") != "",
-	}, nil
+	}
+	if origin != brand.Pilot {
+		return primary, nil
+	}
+	// Same RP ID for existing authenticators, distinct verified client origins.
+	// The original RP publishes the related-origin opt-in at /.well-known/webauthn.
+	related := *primary
+	related.origin = brand.Public
+	related.web, err = passkeyServer(strings.ToLower(u.Hostname()), related.origin)
+	if err != nil {
+		return nil, err
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Origin") == brand.Public {
+			related.ServeHTTP(w, r)
+			return
+		}
+		primary.ServeHTTP(w, r)
+	}), nil
 }
 
 func opaque() string {
@@ -123,7 +142,7 @@ func requestBody(r *http.Request, limit int64) ([]byte, error) {
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
-	if r.Method != "GET" && r.Method != "HEAD" && r.Header.Get("Origin") != h.origin {
+	if r.Method != "GET" && r.Method != "HEAD" && (len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != h.origin) {
 		apihttp.DashboardJSON(w, 403, object{"error": "Open the pninefive interface to make this request."})
 		return
 	}

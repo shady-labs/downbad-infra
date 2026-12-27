@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"golang.org/x/term"
+
+	"github.com/shady-labs/cockblock-api/internal/brand"
 )
 
 type object = map[string]any
@@ -30,7 +32,7 @@ type client struct {
 func apiOrigin() (string, error) {
 	value := strings.TrimSuffix(os.Getenv("DOWNBAD_URL"), "/")
 	if value == "" {
-		return "https://overline-pilot.vercel.app", nil
+		return brand.Public, nil
 	}
 	u, err := url.Parse(value)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || value != u.Scheme+"://"+u.Host {
@@ -65,8 +67,15 @@ func (c *client) loadCredential(suffix string) error {
 			return err
 		}
 		// A change in API origin must never forward a stored credential.
-		if origin, key, ok := strings.Cut(string(data), "\n"); ok && origin == c.origin {
-			c.token = key
+		if origin, key, ok := strings.Cut(string(data), "\n"); ok {
+			// Only a previously saved pilot login keeps its original destination.
+			// Never send that credential across domains or override an explicit URL.
+			if os.Getenv("DOWNBAD_URL") == "" && c.origin == brand.Public && origin == brand.Pilot {
+				c.origin = origin
+			}
+			if origin == c.origin {
+				c.token = key
+			}
 		}
 	}
 	if !developerKey.MatchString(c.token) {

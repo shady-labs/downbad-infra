@@ -137,5 +137,5 @@ func validMCPOrigin(values []string, configured string) bool {
 	if len(values) != 1 || values[0] == "" {
 		return false
 	}
-	return values[0] == strings.TrimSuffix(configured, "/") || values[0] == "https://cockblock.vercel.app" || values[0] == "https://overline-pilot.vercel.app"
+	return values[0] == "https://pninefive.xyz" || values[0] == strings.TrimSuffix(configured, "/") || values[0] == "https://cockblock.vercel.app" || values[0] == "https://overline-pilot.vercel.app"
 }

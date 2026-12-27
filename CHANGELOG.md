@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use [pninefive.xyz](https://pninefive.xyz) for new API, MCP and email links. Accept that exact related origin for the existing hosted passkey RP. Existing CLI logins stay bound to their original destination.
+
 - Use pninefive for alert email, passkey display text, API descriptions, CLI help, assistant labels and public radar names. [Epic #116](https://github.com/shady-labs/downbad-interface/issues/116).
 
 - GitHub CI runs on every PR. Vercel automatically deploys `master` to production and limits branch previews to `preview/*`.

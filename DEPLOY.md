@@ -45,7 +45,7 @@ Open the assigned HTTPS URL at **/health**. Wait for HTTP 200 with **api: online
 
 Run the read-only smoke checks against the API origin.
 
-    RELEASE_ORIGIN=https://cockblock-api.vercel.app go run ./cmd/smoke
+    RELEASE_ORIGIN="$API_PROJECT_ORIGIN" go run ./cmd/smoke
 
 For a full rehearsal use an isolated HTTPS installation with a working scheduler. Set OVERLINE_DATABASE_URL and OVERLINE_DATABASE_CA for that installation and provision a dedicated empty test workspace.
 

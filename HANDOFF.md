@@ -1,12 +1,12 @@
 # pninefive API handoff
 
-## pninefive transition · 27 Dec 2026
+## pninefive rollout · 27 Dec 2026
 
-[Epic #116](https://github.com/shady-labs/downbad-interface/issues/116) · Local branch `brand/pninefive` across all four repositories. Use pninefive for alert email, passkey display text, API descriptions, CLI help, assistant labels and public radar names. The CLI command remains `downbad`. The MCP server keeps its `down-bad` identifier. The passkey relying party, token formats, signed installer files and authorization rules stay unchanged.
+[Epic #116](https://github.com/shady-labs/downbad-interface/issues/116) · Use [pninefive.xyz](https://pninefive.xyz) for new API, MCP and email links. Accept that exact related origin for the existing hosted passkey RP. Existing CLI logins stay bound to their original destination.
 
-Go vet, race tests, local preview build, disposable TLS PostgreSQL and worker tests, CLI installer fixtures and mock email checks passed. Tests cover the stable MCP name and new title, plus public radar labels after the original name and target checks.
+Go vet, race suite, preview build, shell installer checks and disposable TLS PostgreSQL passed, including pilot registration followed by a pninefive assertion. Confirm the worker after rollout.
 
-Pending maintainer review. Roll out API copy first, then web and skills. Verify alerts and radar after deployment. Keep the signed installer and CLI release pins unchanged until separately approved. No production change.
+The release owner verifies the API before the web rollout, then the agent source and skills. Track final deployment checks on the epic. Preserve previous hosts, published downloads, updater paths, migration guards and the single scheduler. Revert the affected PR or restore the last working deployment if needed.
 
 ## Opt-in Vercel previews · 27 Dec 2026
 
@@ -354,7 +354,7 @@ The Windows installer registers **down bad Agent** with Windows Service Control 
 
 Go 1.25.12 tests and vet passed on Windows, including native counter collection and cancellation of in-flight reports on service stop and shutdown. Linux amd64 and both desktop architectures built. The Linux installer passed shell syntax verification. Keep the SQL baseline and migrations in LF format as specified by .gitattributes. Race tests require a C compiler.
 
-The Windows x64 build enrolled against a loopback receiver, started through Service Control Manager and delivered a valid Windows host metrics report. The Application log recorded start and stop, and uninstall removed the test service, event source and configuration. Follow-up testing covers the credential ACL from a standard account and reports through sign-out and reboot. Both public Windows downloads from [agent-v1.1.0](https://github.com/shady-labs/cockblock-api/releases/tag/agent-v1.1.0) match the web installer's pins. macOS stays pinned to `agent-v1.0.0`.
+The Windows x64 build enrolled against a loopback receiver, started through Service Control Manager and delivered a valid Windows host metrics report. The Application log recorded start and stop, and uninstall removed the test service, event source and configuration. Follow-up testing covers the credential ACL from a standard account and reports through sign-out and reboot. Both public Windows downloads from [agent-v1.1.0](https://github.com/shady-labs/downbad-infra/releases/tag/agent-v1.1.0) match the web installer's pins. macOS stays pinned to `agent-v1.0.0`.
 
 ## Go-only backend
 
@@ -377,11 +377,11 @@ Vercel builds merges into `master` for production in `team-shady/cockblock-api`.
 
 ## Live pilot routing
 
-Use [overline-pilot.vercel.app](https://overline-pilot.vercel.app) for sign-in, agents, webhooks and public links. The personal Vercel project now serves only routing rules. It sends API, auth, installer, heartbeat, health and internal requests directly to the team API and other requests to the team web project. Merges into either repository’s `master` affect the live pilot.
+Use [pninefive.xyz](https://pninefive.xyz) for the website, dashboard, guides, /mcp and /v1. Keep the original Vercel router for earlier clients, passkeys and the scheduler. The API project remains the direct destination for provider webhooks and internal jobs. Do not change the original RP ID or give previews production origins. After deploying, check the original RP’s `/.well-known/webauthn` for the single pninefive origin and test both passkey paths before retiring any compatibility routes.
 
 The existing Supabase database and the single 30-second Cron job are unchanged. Cron still posts to the pilot's /internal/tick. Keep the original pilot origin for passkeys. The restricted database connection, CA and worker token are configured on the production API. Never put them in previews. After a release check /health for both services online, /app, /demo, /status/pilot and /install.sh. Verify the worker heartbeat advances.
 
-For a service regression restore its previous working team deployment. For a routing failure promote the last compatible combined deployment from the personal project's history after checking schema compatibility. Keep one scheduler. The router source is in [the web repository](https://github.com/shady-labs/cockblock/blob/master/deploy/pilot/config.json). To rebuild it, copy only that file to .vercel/output/config.json in an empty directory linked to the personal pilot, set .vercel/output/builds.json to `{"target":"production"}`, stage with `vercel deploy --prebuilt --prod --skip-domain`, test the candidate, then promote it. No router deployment is needed for normal releases.
+For a service regression restore its previous working team deployment. For a routing failure promote the last compatible combined deployment from the personal project's history after checking schema compatibility. Keep one scheduler. The router source is in [the web repository](https://github.com/shady-labs/downbad-interface/blob/master/deploy/pilot/config.json). To rebuild it, copy only that file to .vercel/output/config.json in an empty directory linked to the personal pilot, set .vercel/output/builds.json to `{"target":"production"}`, stage with `vercel deploy --prebuilt --prod --skip-domain`, test the candidate, then promote it. No router deployment is needed for normal releases.
 
 The [README directory tree](README.md#repository-structure) was checked against tracked paths. Update it when moving components.
 

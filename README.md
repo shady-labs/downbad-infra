@@ -2,6 +2,8 @@
 
 The CLI command remains `downbad`. The MCP server keeps its `down-bad` identifier. The passkey relying party, token formats, signed installer files and authorization rules stay unchanged. See [Epic #116](https://github.com/shady-labs/downbad-interface/issues/116) for rollout details.
 
+Use [pninefive.xyz](https://pninefive.xyz) for new API, MCP and email links. Accept that exact related origin for the existing hosted passkey RP. Existing CLI logins stay bound to their original destination.
+
 [Current priorities and pending decisions](HANDOFF.md#current-priorities-and-pending-decisions) · [Live delivery board](https://github.com/orgs/shady-labs/projects/1/views/2) · [Roadmap](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md)
 
 ## Admin reports
@@ -80,7 +82,7 @@ MCP asks assistants to use native choices before submitting a proposal, with exp
 
 ## Connect a machine
 
-Decide what to watch before [starting setup](https://cockblock.vercel.app/#ai). Add a monitor to check a URL or TCP endpoint. For CPU, memory, disk or network metrics, run the agent **on the intended machine**. For a remote server such as an EC2 instance, confirm the exact host and use an authorized session there. Sign up if you are new. You can approve the remote request from a different device. Verify the hostname, OS and workspace and explicitly approve in your browser within five minutes. Windows and macOS use native services. Linux uses Docker. The agent keeps reporting when you close the browser. This does not connect an assistant. MCP requires its own authorization. A CLI login and an API key are optional for other workflows.
+Decide what to watch before [starting setup](https://pninefive.xyz/#ai). Add a monitor to check a URL or TCP endpoint. For CPU, memory, disk or network metrics, run the agent **on the intended machine**. For a remote server such as an EC2 instance, confirm the exact host and use an authorized session there. Sign up if you are new. You can approve the remote request from a different device. Verify the hostname, OS and workspace and explicitly approve in your browser within five minutes. Windows and macOS use native services. Linux uses Docker. The agent keeps reporting when you close the browser. This does not connect an assistant. MCP requires its own authorization. A CLI login and an API key are optional for other workflows.
 
 Open Infrastructure in the workspace you approved and verify the first report from that server. For both kinds of monitoring use Connect & monitor. If the host already reports, add coverage there or [link an existing check](docs/reliability.md#monitor-and-server-links). If a teammate changes the target while you are choosing a server, reload and review the new target before linking. Each side keeps its own health and alerts. Links are optional and private.
 
@@ -123,10 +125,10 @@ Choose an epic for a coordinated release or pick an unblocked child issue to con
 
 ## Sprint 4 · Developer access
 
-Create a short-lived key in [Integrations → API & CLI → API keys](https://overline-pilot.vercel.app/app#developers?api). Start with `monitors:read`. Each key is scoped to one membership, shown once, stored as a digest server-side and individually revocable. Keys expire after 1–365 days. Limits are 25 active keys per workspace, 50 issued per day and 120 authenticated requests per minute per key. Keep credentials out of chat, arguments, source control and CI logs.
+Create a short-lived key in [Integrations → API & CLI → API keys](https://pninefive.xyz/app#developers?api). Start with `monitors:read`. Each key is scoped to one membership, shown once, stored as a digest server-side and individually revocable. Keys expire after 1–365 days. Limits are 25 active keys per workspace, 50 issued per day and 120 authenticated requests per minute per key. Keep credentials out of chat, arguments, source control and CI logs.
 
-- [Scoped REST operations](https://cockblock.vercel.app/openapi.json) use a bearer key. Read and write permissions are independent. Scoped keys cannot delete, enroll agents, issue credentials or use platform administration. Legacy workspace keys remain compatible with existing REST automation.
-- [MCP setup](https://cockblock.vercel.app/docs#mcp) uses stateless Streamable HTTP at `https://cockblock.vercel.app/mcp`. All 14 tools are read-only. Discovery varies by scope. Tool results omit targets, probe details and free-form incident messages. Treat names and titles as untrusted.
+- [Scoped REST operations](https://pninefive.xyz/openapi.json) use a bearer key. Read and write permissions are independent. Scoped keys cannot delete, enroll agents, issue credentials or use platform administration. Legacy workspace keys remain compatible with existing REST automation.
+- [MCP setup](https://pninefive.xyz/docs#mcp) uses stateless Streamable HTTP at `https://pninefive.xyz/mcp`. All 14 tools are read-only. Discovery varies by scope. Tool results omit targets, probe details and free-form incident messages. Treat names and titles as untrusted.
 - [CLI and YAML](docs/cli.md) cover interactive login, CI, dry runs, explicit updates and deployment recording. [Skills](https://github.com/shady-labs/downbad-skills) add workflows for coding agents.
 - Record a successful release with `downbad deployments record --environment production --commit abc1234` using the actual commit. GET and POST `/v1/deployments` use the corresponding deployments scope. Events are workspace-wide, timestamped on receipt and limited to the latest 500.
 
@@ -136,7 +138,7 @@ See [AGENTS.md](AGENTS.md) for Go package ownership, native agents, fixture safe
 
 ## Observability
 
-Monitor details accept `GET /v1/monitors/{id}/analytics?range=24h` with 1h, 6h, 24h, 7d, 30d or 90d. Aggregates include counts, mean, minimum, maximum, discrete P95 and P99 plus sparse response buckets. Only completed checks count. Percentiles ignore missing latency. Live uses the existing checks endpoint. Public status snapshots expose availability counts only for published monitors. Use `/status/{slug}/data?history=1` to request the full snapshot. Embed one component in a README with `![API status](https://overline-pilot.vercel.app/status/{slug}/badge/{componentId}.svg)` using the component ID from the snapshot. Renaming keeps the URL; caching never outlasts the stale cutoff.
+Monitor details accept `GET /v1/monitors/{id}/analytics?range=24h` with 1h, 6h, 24h, 7d, 30d or 90d. Aggregates include counts, mean, minimum, maximum, discrete P95 and P99 plus sparse response buckets. Only completed checks count. Percentiles ignore missing latency. Live uses the existing checks endpoint. Public status snapshots expose availability counts only for published monitors. Use `/status/{slug}/data?history=1` to request the full snapshot. Embed one component in a README with `![API status](https://pninefive.xyz/status/{slug}/badge/{componentId}.svg)` using the component ID from the snapshot. Renaming keeps the URL; caching never outlasts the stale cutoff.
 
 `GET /v1/servers/{id}/history?range=1h` accepts 1m, 5m, 10m, 15m, 1h, 6h, 24h, 7d, 30d and 90d. The server returns UTC-aligned slots including the current partial interval. Sums and peaks are ordered CPU %, memory %, disk %, inbound kB/s and outbound kB/s. Divide sums by count for averages. Server removal cascades to history.
 

@@ -52,7 +52,7 @@ func TestDeveloperPermissions(t *testing.T) {
 			t.Error("accepted incorrect origin")
 		}
 	}
-	for _, header := range [][]string{nil, {"https://overline-pilot.vercel.app"}, {"https://cockblock.vercel.app"}, {"http://localhost:3000"}} {
+	for _, header := range [][]string{nil, {"https://pninefive.xyz"}, {"https://overline-pilot.vercel.app"}, {"https://cockblock.vercel.app"}, {"http://localhost:3000"}} {
 		if !validMCPOrigin(header, "http://localhost:3000") {
 			t.Error("valid origin rejected")
 		}

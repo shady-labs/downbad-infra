@@ -75,3 +75,22 @@ func TestAccountInputAndRequestLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestRelatedOriginIsExactAndPilotOnly(t *testing.T) {
+	for _, host := range []string{"https://overline-pilot.vercel.app", "https://self.example"} {
+		app, err := New(nil, host, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, headers := range [][]string{{"https://pninefive.xyz.evil.example"}, {"https://pninefive.xyz", "https://wrong.example"}, {"https://www.pninefive.xyz"}, {"https://pninefive.xyz"}} {
+			req := httptest.NewRequest("POST", "/app/auth/unknown", nil)
+			req.Header["Origin"] = headers
+			w := httptest.NewRecorder()
+			app.ServeHTTP(w, req)
+			allowed := host == "https://overline-pilot.vercel.app" && len(headers) == 1 && headers[0] == "https://pninefive.xyz"
+			if (w.Code != 403) != allowed {
+				t.Errorf("%s %v: %d", host, headers, w.Code)
+			}
+		}
+	}
+}

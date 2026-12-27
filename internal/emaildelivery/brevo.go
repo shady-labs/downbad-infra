@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/shady-labs/cockblock-api/internal/brand"
 )
 
 type Settings struct {
@@ -69,7 +71,7 @@ func New() *Sender {
 	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" || origin.User != nil || origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" || (origin.Path != "" && origin.Path != "/") || key == "" || strings.ContainsAny(key, "\r\n") || addrErr != nil || addr.Address != from {
 		return nil
 	}
-	return &Sender{key: key, from: from, origin: "https://" + origin.Host, client: &http.Client{
+	return &Sender{key: key, from: from, origin: brand.PublicLink("https://" + origin.Host), client: &http.Client{
 		Timeout:       5 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
@@ -112,7 +114,7 @@ func label(input string) string {
 type content struct {
 	Title, Body, CTA, Link, Time              string
 	Origin, Workspace, Expiry, Note, StopLink string
-	Details                                  []string
+	Details                                   []string
 }
 
 //go:embed alert.html
