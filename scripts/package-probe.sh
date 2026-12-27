@@ -2,7 +2,9 @@
 # Run from the repository root. Only stage the dependency closure of cmd/probe.
 set -eu
 case "${1-}" in bom1|sin1) ;; *) exit 2;; esac
-out=$(mktemp -d)
+# macOS can ignore TMPDIR unless the template includes an explicit path.
+base=${TMPDIR:-/tmp}
+out=$(mktemp -d "${base%/}/pninefive-probe.XXXXXXXX")
 cp go.mod go.sum "$out/"
 cp cmd/probe/main.go "$out/"
 for dir in network regional outbox radar; do

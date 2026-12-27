@@ -7,7 +7,7 @@
 | Owner | Contract and consumers | Decision |
 | --- | --- | --- |
 | Web | `https://pninefive.xyz` for browsers, REST, MCP and setup | Keep. Route the web project's production `OVERLINE_API_ORIGIN` to `https://api.pninefive.xyz` only after validating the alias. Keep the previous API hostname for rollback. |
-| API and DNS operators | `cockblock-api.vercel.app` and the proposed `api.pninefive.xyz` | Bind to the same production API. Keep the original endpoint indefinitely for existing direct integrations. Neither hostname becomes a new browser origin or passkey RP. |
+| API and DNS operators | `cockblock-api.vercel.app` and `api.pninefive.xyz` | Both serve the same production API. Keep the original endpoint indefinitely for existing direct integrations. Neither hostname becomes a new browser origin or passkey RP. |
 | Identity | Original pilot, `OVERLINE_APP_ORIGIN`, session cookies, saved passkeys and grants | Preserve the pilot and apex origin pair. Keep host-only cookies, strict origin checks and existing IDs. Do not broaden CORS for the API alias. |
 | Worker | Single Supabase Cron job and restricted runtime | One active job every 30 seconds confirmed during the migration. The original pilot routes `/internal/tick` to the old API hostname. Keep that chain independent of the web upstream. |
 | Provider operators | Signed `/hooks/deployments/{github,vercel}` | Keep existing direct API destinations. For a separate move, test signatures and duplicate delivery with [disposable bindings](provider-events.md) before changing one callback at a time. |
@@ -48,7 +48,7 @@ TestOriginBoundUpgrade                       PASS  explicit conflicting override
 TestNoCredentialReplay                       PASS  HTTP 307 not followed
 TestBrowserGrantAndStdio                     PASS  scoped login, 401, logout
 sh scripts/test-cli.sh                       PASS  rejected publisher and checksum mismatch retained prior install
-sh scripts/check-service-routes.sh           PASS  apex, pilot, previous API, both v1.1.4 scripts
+check-service-routes.sh --include-api       PASS  apex, pilot, previous and direct API, both v1.1.5 scripts
 ```
 
 Run `bash scripts/test-postgres.sh` for hosted grant, expiry, revocation, workspace, receipt and worker fixtures. For a pin change, the opt-in `test/published-cli-*` PR matrix reads the previous promoted version from Git, verifies each release with the production installer and tests a clean install, upgrade, identical reinstall and rollback on disposable Windows, Linux and macOS runners. Check all three results before recording native verification. For rollback restore the verified `.previous` executable without touching credentials. Revert any served pin change independently. Do not retag existing artifacts.
