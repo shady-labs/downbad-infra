@@ -1,5 +1,7 @@
 # pninefive API
 
+**Security inventory** · [Register one authorized asset](docs/security-inventory.md) without creating an uptime monitor. The API and source-built CLI calculate fresh coverage across applicable enabled checks and show pending, stale, disabled and unsupported checks separately. No collector is enabled.
+
 **Passkey sign-in across domains** · The normal prompt stays on pninefive.xyz. If the browser declines it, the web app can request a separate one-time login challenge for the original passkey site. The original window only signs that challenge. The initiating site redeems it and receives the session cookie. No existing passkey needs to be replaced.
 
 The [agent installer](https://pninefive.xyz/install.sh) serves signed v1.5.2. Existing hosts keep their identity and update policy.

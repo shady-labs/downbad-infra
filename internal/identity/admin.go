@@ -134,6 +134,9 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 					return fail(403, "Reload the visited workspace before managing email alerts.")
 				}
 			}
+			if match[2] == "/api/assets" {
+				return missing
+			}
 			if match[2] == "/context" {
 				workspace := object{"slug": tenant.Slug, "name": tenant.Name, "pilot": tenant.SelfServe}
 				body = object{"user": object{"name": "Administrator"}, "workspace": workspace, "workspaces": []object{workspace}, "expires": tenant.Expires}

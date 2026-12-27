@@ -47,7 +47,7 @@ func parseKey(data []byte) (keyRequest, error) {
 		}
 		switch scope {
 		case "monitors:read", "monitors:write", "incidents:read", "incidents:write", "servers:read",
-			"status:read", "status:write", "alerts:read", "alerts:write", "deployments:read", "deployments:write":
+			"status:read", "status:write", "alerts:read", "alerts:write", "deployments:read", "deployments:write", "assets:read", "assets:write":
 		default:
 			return input, fail(400, "Choose a supported scope.")
 		}

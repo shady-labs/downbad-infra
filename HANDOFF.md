@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Asset inventory and coverage · 27 Dec 2026
+
+[Infra #33](https://github.com/shady-labs/downbad-infra/issues/33) under [#80](https://github.com/shady-labs/downbad-infra/issues/80) is in development. Migration 026 adds private workspace inventory. The [contract](docs/security-inventory.md) covers the session route, opt-in developer scopes, source-built CLI, identity conflicts and check expiry. Registration starts without a monitor. Missing evidence never establishes health. No source collection, observation ingestion, MCP tool or default grant changed.
+
+Local verification passed with Go 1.27.5. Module verification, vet, disposable TLS PostgreSQL race tests with the real CLI and two workspaces, separate worker tests, previous API rehearsal at 12b415e, preview validation, six CLI cross-builds and the shell installer passed. See the PR for hosted checks including Windows. No deployment or CLI publication. Review the 250-asset and 32-check bounds and manual snapshot semantics before merge. Release owner verifies migration 026, runtime grants, API health and worker heartbeat after an authorized rollout. Deploy API before [web #26](https://github.com/shady-labs/downbad-interface/issues/26) and client releases. Provenance stays with [#34](https://github.com/shady-labs/downbad-infra/issues/34).
+
 ## Returning-user sign-in · 27 Dec 2026
 
 Follow-up to [#116](https://github.com/shady-labs/downbad-interface/issues/116). Deploy API before web. Only the related production site can issue a login window challenge. It requires a verified assertion from the original RP and the issuing site's single-use cookie. Direct login, registration, backup and service access keep their existing verifier. No database or configuration change.

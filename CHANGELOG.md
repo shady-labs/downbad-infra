@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add workspace [asset inventory and check freshness](docs/security-inventory.md) with independent read and write permissions and the CLI commands `assets record` and `assets list`. An inventory with no applicable enabled checks has no coverage score.
+
 - Support an optional original-domain passkey prompt for returning users on pninefive.xyz. Bind verification to the issuing site and the selected prompt origin.
 
 - The [agent installer](https://pninefive.xyz/install.sh) serves signed v1.5.2. Existing hosts keep their identity and update policy.

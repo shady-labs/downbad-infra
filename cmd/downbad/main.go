@@ -26,6 +26,8 @@ const help = `pninefive CLI • append --json for compact machine output
   monitors list
   monitors create URL [--name NAME] [--interval 120s]
   monitors history ID [--range 24h]
+  assets list                     Show inventory and coverage (assets:read)
+  assets record FILE.json         Save one inventory snapshot (assets:write)
   servers list
   servers inspect ID
   incidents list
@@ -135,6 +137,8 @@ func (c *client) run(args []string) (any, error) {
 		return object{"workspace": ws, "monitors": counts, "total": len(monitors)}, nil
 	case "monitors list":
 		return c.get("/v1/monitors")
+	case "assets list":
+		return c.get("/v1/assets")
 	case "servers list":
 		return c.get("/v1/servers")
 	case "incidents list":
@@ -155,6 +159,21 @@ func (c *client) run(args []string) (any, error) {
 	f.SetOutput(io.Discard)
 	valid := func(from int) bool { return f.Parse(args[from:]) == nil && f.NArg() == 0 }
 	switch args[0] + " " + args[1] {
+	case "assets record":
+		if len(args) != 3 {
+			return nil, usage
+		}
+		file, err := os.Open(args[2])
+		if err != nil {
+			return nil, errors.New("cannot open asset snapshot")
+		}
+		defer file.Close()
+		data, err := io.ReadAll(io.LimitReader(file, 32769))
+		var snapshot object
+		if err != nil || len(data) > 32768 || json.Unmarshal(data, &snapshot) != nil || snapshot == nil {
+			return nil, errors.New("expected one JSON asset object up to 32 KiB")
+		}
+		return c.request("POST", "/v1/assets", snapshot)
 	case "monitors create":
 		if len(args) < 3 {
 			return nil, usage
