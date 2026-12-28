@@ -310,7 +310,9 @@ GitHub protects `master` for everyone, including admins. Direct pushes, force pu
 3. Open a pull request into `master`. Include test results. For a hosted preview, use a branch like `preview/login` and review the build for the current commit. A contributor with merge access can merge their own PR without a second approval.
 4. Merge on GitHub and verify the [production release](RELEASING.md). GitHub automatically deletes eligible source branches in this repository after merge. Forks control their own cleanup.
 
-Vercel automatically deploys `master` to production. Only `preview/*` branches request a hosted preview. GitHub CI runs local preview compilation and migration validation on every PR. On production builds it applies pending Supabase migrations before publishing the API. A migration failure stops the release.
+Batch related changes into one PR. Before a manual retry run `bash scripts/check-production.sh` from current master. See [release checks](RELEASING.md).
+
+The [Production workflow](.github/workflows/production.yml) automatically deploys runtime changes on `master` through a Vercel hook, skips documentation and tests. Only `preview/*` branches request a hosted preview. GitHub CI runs local preview compilation and migration validation on every PR. On production builds it applies pending Supabase migrations before publishing the API. A migration failure stops the release.
 
 Vercel handles builds directly through its Git integration. Run the full test suite locally and include the results in your PR.
 

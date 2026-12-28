@@ -61,7 +61,7 @@ func TestVercelDeploymentBranches(t *testing.T) {
 	if err := json.Unmarshal(data, &config); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"**": false, "master": true, "preview/*": true}
+	want := map[string]bool{"**": false, "master": false, "preview/*": true}
 	if !maps.Equal(config.Git.DeploymentEnabled, want) {
 		t.Fatalf("Vercel deployment branches = %v, want %v", config.Git.DeploymentEnabled, want)
 	}
