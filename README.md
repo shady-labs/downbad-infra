@@ -312,7 +312,7 @@ GitHub protects `master` for everyone, including admins. Direct pushes, force pu
 
 Batch related changes into one PR. Before a manual retry run `bash scripts/check-production.sh` from current master. See [release checks](RELEASING.md).
 
-Vercel automatically deploys `master` to production. Only `preview/*` branches request a hosted preview. GitHub CI runs local preview compilation and migration validation on every PR. On production builds it applies pending Supabase migrations before publishing the API. A migration failure stops the release.
+The [Production workflow](.github/workflows/production.yml) automatically deploys runtime changes on `master` through a Vercel hook, skips documentation and tests. Only `preview/*` branches request a hosted preview. GitHub CI runs local preview compilation and migration validation on every PR. On production builds it applies pending Supabase migrations before publishing the API. A migration failure stops the release.
 
 Vercel handles builds directly through its Git integration. Run the full test suite locally and include the results in your PR.
 
