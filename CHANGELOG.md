@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check production before manual retries and test deployment decisions on every PR.
+
 - Group failed observations into [security findings](docs/security-findings.md). Track owners, acknowledgements, time-limited exceptions, verified resolution and reopening with history. The API and CLI use independent read and write scopes.
 
 - Keep both regional build directories inside the requested temporary directory on macOS and Linux.

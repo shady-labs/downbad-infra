@@ -1,5 +1,9 @@
 # pninefive API handoff
 
+## Deployment budget · 28 Dec 2026 UTC
+
+Keep related changes in one PR. Use `bash scripts/check-production.sh` on current master before a manual retry. It checks for a pending production deployment and compares the live tree with master. CI tests the filter on disposable history, including mixed changes, renames and a missing baseline. It would skip one of the last 30 API merges through 6d525d9. Vet, TLS PostgreSQL race suite, standalone worker, preview build, CLI builds and installer checks passed. Release owner to verify hosted checks, production revision and health. See the companion PR for final rollout status.
+
 ## Security findings · 27 Dec 2026 UTC
 
 [Infra #35](https://github.com/shady-labs/downbad-infra/issues/35) under [#80](https://github.com/shady-labs/downbad-infra/issues/80) builds on [observations #160](https://github.com/shady-labs/downbad-infra/pull/160). Migration 032 groups historical failures into open findings pending fresh verification and tracks subsequent transitions atomically with observation delivery. [API and CLI contract](docs/security-findings.md) covers effective exception expiry, assignment, verification, history and read/write separation. Certificate checks default to high severity and other rules to medium. No automatic scanning, notifications or CLI publication. The web inbox remains [interface #26](https://github.com/shady-labs/downbad-interface/issues/26).

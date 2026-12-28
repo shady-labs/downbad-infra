@@ -1,5 +1,7 @@
 # Contributing to pninefive API
 
+Group related code, tests and docs in one PR per repo. Keep unrelated releases separate. Run `bash .github/test-deployment.sh` after changing deployment rules.
+
 Use a short-lived branch such as `fix/login` for routine work. For a hosted Vercel preview, start from `master` with `git switch -c preview/login` and push that branch. Use a single name after `preview/`. Each push to that branch requests a new build and shares the team deployment quota. Use a fork if you lack write access. For larger changes, discuss the user problem in an issue first. Report vulnerabilities [privately](SECURITY.md).
 
 Use Go 1.27.5. Run the [verification suite](docs/go-migration.md#verification) in this module. Format Go with gofmt. Test workspace isolation and avoid logging tokens. Use disposable databases. Add new migrations under `supabase/migrations` starting at `011_short_name.sql` without transaction wrappers. Preserve earlier files and ensure a previous API release can still run after migration.
