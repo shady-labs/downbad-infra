@@ -66,16 +66,13 @@ func (g *github) Deployment(ctx context.Context, r Repo, sha string) (Deployment
 			return result, nil
 		}
 		if latest.Environment != "" && !strings.EqualFold(latest.Environment, "production") {
-			return Deployment{}, nil
+			return result, nil
 		}
 		switch latest.State {
 		case "success":
 			u, err := url.Parse(latest.URL)
 			if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-				if vercel {
-					return result, nil
-				}
-				return Deployment{}, nil
+				return result, nil
 			}
 			if vercel {
 				host := u.Hostname()
@@ -93,10 +90,7 @@ func (g *github) Deployment(ctx context.Context, r Repo, sha string) (Deployment
 			result.State = "failure"
 		case "queued", "pending", "in_progress":
 		default:
-			if vercel {
-				return result, nil
-			}
-			return Deployment{}, nil
+			return result, nil
 		}
 		return result, nil
 	}

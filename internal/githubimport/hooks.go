@@ -63,7 +63,7 @@ func (c config) receive(r *http.Request, pool *pgxpool.Pool) int {
 			return nil
 		}
 		_, e = tx.Exec(ctx, `UPDATE overline.github_imports SET due=$3 WHERE installation=$1 AND (repo=$2 OR $2=0)
- AND workspace=ANY($4::text[]) AND due>$3 AND state IN ('review','deployment','manual')`, event.Installation.ID, event.Repository.ID, now, c.allowed)
+ AND ($5 OR workspace=ANY($4::text[])) AND due>$3 AND state IN ('review','deployment','manual')`, event.Installation.ID, event.Repository.ID, now, c.allowed, c.allWorkspaces())
 		return e
 	})
 	if err != nil {
@@ -86,8 +86,8 @@ func (c config) tick(ctx context.Context, pool *pgxpool.Pool) {
 	var w, a, id string
 	now := time.Now().UnixMilli()
 	err := pool.QueryRow(ctx, `UPDATE overline.github_imports SET due=$2 WHERE id=(
- SELECT id FROM overline.github_imports WHERE due<=$1 AND workspace=ANY($3::text[]) ORDER BY due LIMIT 1 FOR UPDATE SKIP LOCKED
- ) RETURNING workspace,actor,id::text`, now, now+300000, c.allowed).Scan(&w, &a, &id)
+ SELECT id FROM overline.github_imports WHERE due<=$1 AND ($4 OR workspace=ANY($3::text[])) ORDER BY due LIMIT 1 FOR UPDATE SKIP LOCKED
+ ) RETURNING workspace,actor,id::text`, now, now+300000, c.allowed, c.allWorkspaces()).Scan(&w, &a, &id)
 	if err == nil {
 		_, _ = c.run(ctx, pool, w, a, "", input{Action: "tick", ID: id})
 	}
