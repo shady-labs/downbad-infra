@@ -114,6 +114,9 @@ func run(logger *slog.Logger) error {
 				return
 			}
 			timeout := 15 * time.Second
+			if r.URL.Path == "/app/api/github" {
+				timeout = 40 * time.Second
+			}
 			if r.URL.Path == "/internal/tick" {
 				timeout = 56 * time.Second
 			}

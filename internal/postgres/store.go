@@ -125,6 +125,11 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    has_table_privilege('overline.security_findings','INSERT') AND
    has_table_privilege('overline.security_findings','UPDATE') AND
    NOT has_table_privilege('overline.security_findings','DELETE') AND
+   has_table_privilege('overline.github_connections','UPDATE') AND
+   has_table_privilege('overline.github_imports','UPDATE') AND
+   has_table_privilege('overline.github_deliveries','INSERT') AND
+   has_table_privilege('overline.github_audit','INSERT') AND
+   NOT has_table_privilege('overline.github_audit','UPDATE,DELETE') AND
    has_table_privilege('overline.security_finding_history','SELECT') AND
    has_table_privilege('overline.security_finding_history','INSERT') AND
    NOT has_table_privilege('overline.security_finding_history','UPDATE,DELETE') AND

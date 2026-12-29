@@ -1,5 +1,9 @@
 # pninefive API
 
+## GitHub service imports
+
+Keep GitHub user authorization bound to the initiating dashboard session and workspace. Recheck access before writes. Webhooks only schedule fresh provider reads. Preserve per-repo tokens, explicit diff approval and a verified production endpoint before activating generated routes. Run the TLS database suite and follow the [pilot runbook](docs/github-import.md). Use disposable fixtures. Never publish private project data, tokens or callback URLs as evidence.
+
 ## Community probes
 
 Keep the optional test separate. For guided invitations require a fresh administrator session, audit every mutation in the same transaction and expose the private link only on creation. Bind a device only after explicit consent, browser confirmation and signed proof within the trial window. Test with loopback fixtures only. Never issue a live invitation as a deploy check. Follow the [runbook](docs/community-pilot.md). Keep the 24-hour trial default and 15-minute pairing deadline. Require separate ongoing consent for Skip trial and promotion. Verify the signed mode proof, rolling retention, paused grants, expiry and revocation without changing regular agents.

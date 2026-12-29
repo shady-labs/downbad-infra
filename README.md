@@ -1,5 +1,7 @@
 # pninefive API
 
+**GitHub import pilot** · [Configure the GitHub App and rehearse a deployment](docs/github-import.md). A signed-in member can review one service, reuse a private check or propose a Next.js health route. Monitoring starts after deployment verification for generated routes. Migration 033 is additive. Imports default to off.
+
 **Network interfaces** · A successful agent report advertises optional [per-interface readings](docs/reliability.md#interface-readings). Adapter names stay local. Only the signed-in Infrastructure view receives slot details. Ordinary host totals and existing agents continue unchanged.
 
 **Security findings** · [Review and manage a finding](docs/security-findings.md) from the API or source-built CLI. Each asset and rule has a single record. Exceptions expire automatically and a fresh passing observation verifies recovery.

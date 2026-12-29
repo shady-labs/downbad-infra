@@ -23,6 +23,7 @@ import (
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
 	"github.com/shady-labs/cockblock-api/internal/brand"
 	"github.com/shady-labs/cockblock-api/internal/features"
+	"github.com/shady-labs/cockblock-api/internal/githubimport"
 )
 
 const sessionLife = 7 * 24 * time.Hour
@@ -152,7 +153,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		apihttp.DashboardJSON(w, 403, object{"error": "Open the pninefive interface to make this request."})
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	timeout := 15 * time.Second
+	if r.URL.Path == "/app/api/github" {
+		timeout = 40 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	r = r.WithContext(ctx)
 	path := strings.TrimSuffix(r.URL.EscapedPath(), "/")
@@ -174,6 +179,14 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(path, "/app/api/email-alerts") && len(r.Header.Values("X-Downbad-Workspace")) != 1 {
 				err = fail(403, "Reload the workspace before managing email alerts.")
 				break
+			}
+			if path == "/app/api/github" {
+				if len(r.Header.Values("X-Downbad-Workspace")) != 1 || len(r.Header.Values("Authorization")) != 0 || r.Method != "POST" || r.Header.Get("Origin") != brand.Public {
+					err = fail(403, "Use the pninefive dashboard.")
+					break
+				}
+				githubimport.Serve(w, r, h.pool, workspace["slug"].(string), workspace["userId"].(string), digest(token))
+				return
 			}
 			if path == "/app/api/findings" || strings.HasPrefix(path, "/app/api/findings/") {
 				if len(r.Header.Values("X-Downbad-Workspace")) != 1 || len(r.Header.Values("Authorization")) != 0 {

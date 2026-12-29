@@ -19,6 +19,7 @@ import (
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
 	"github.com/shady-labs/cockblock-api/internal/community"
 	"github.com/shady-labs/cockblock-api/internal/features"
+	"github.com/shady-labs/cockblock-api/internal/githubimport"
 	"github.com/shady-labs/cockblock-api/internal/identity"
 	"github.com/shady-labs/cockblock-api/internal/mcp"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
@@ -96,6 +97,8 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 	routes := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.EscapedPath()
 		switch {
+		case path == "/github/events":
+			githubimport.Hook(w, r, pool)
 		case strings.HasPrefix(path, community.Prefix):
 			pilot.ServeHTTP(w, r)
 		case path == "/hooks/deployments/github" || path == "/hooks/deployments/vercel":
@@ -122,6 +125,7 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 				w.WriteHeader(500)
 				return
 			}
+			githubimport.Tick(ctx, pool)
 			w.WriteHeader(204)
 		case path == "/v1/agent/updates" || r.Method == "POST" && (path == "/v1/agent/report" || path == "/v1/agent/claim"):
 			agent.Serve(w, r, "")

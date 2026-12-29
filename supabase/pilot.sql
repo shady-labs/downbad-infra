@@ -32,6 +32,9 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA overline TO overline_runtime;
 
 DO $permissions$
 BEGIN
+  IF to_regclass('overline.github_audit') IS NOT NULL THEN
+    REVOKE UPDATE, DELETE ON overline.github_audit, overline.github_deliveries FROM overline_runtime;
+  END IF;
   IF to_regclass('overline.community_gate') IS NOT NULL THEN
     REVOKE INSERT, DELETE ON overline.community_gate FROM overline_runtime;
     REVOKE DELETE ON overline.community_jobs FROM overline_runtime;
