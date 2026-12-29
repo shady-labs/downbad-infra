@@ -90,9 +90,12 @@ func checkAgentUpdates(t *testing.T, router http.Handler, request assistantReque
 		t.Fatal("invalid report stored IP")
 	}
 	report(`{"version":"v1.4.0","kind":"linux"}`, 204)
+	if readIP() != "8.8.8.8" {
+		t.Fatal("accepted report has no fresh hint")
+	}
 	report(`{"version":"v1.4.1","kind":"linux"}`, 429)
 	if readIP() != "8.8.8.8" {
-		t.Fatal("missing hint or rejected report overwrote hint")
+		t.Fatal("rejected report overwrote hint")
 	}
 	stale := `{"serverId":"` + machine.ID + `","expectedName":"Lifecycle","monitorTarget":"1.1.1.1:443","createOnly":true,"useReportIP":true}`
 	request("POST", "/app/api/links", first, "", stale, origin, 409, owner)
@@ -165,9 +168,18 @@ func checkAgentUpdates(t *testing.T, router http.Handler, request assistantReque
 	if strings.Contains(public+inventory, "8.8.8.8") {
 		t.Fatal("address exposed outside hint route")
 	}
-	exec("UPDATE overline.servers SET report_ip_at=report_ip_at-91000 WHERE workspace=$1 AND id=$2", owner, machine.ID)
+	exec("UPDATE overline.servers SET report_ip_at=report_ip_at-1 WHERE workspace=$1 AND id=$2", owner, machine.ID)
 	if readIP() != "" {
-		t.Fatal("stale hint")
+		t.Fatal("hint belongs to a different sample")
+	}
+	for _, offset := range []int{60000, -91000} {
+		// Keep history and hint in sync so only the freshness check can reject them.
+		exec(`UPDATE overline.servers SET report_ip_at=stamp,history=jsonb_set(history,'{-1,time}',to_jsonb(stamp))
+ FROM (SELECT (extract(epoch FROM now())*1000)::bigint + $3::bigint AS stamp) AS fixture
+ WHERE workspace=$1 AND id=$2`, owner, machine.ID, offset)
+		if readIP() != "" {
+			t.Fatalf("exposed hint with timestamp offset %d ms", offset)
+		}
 	}
 	request("POST", "/app/api/links", first, "", fresh, origin, 409, owner)
 	if strings.Contains(public, `"updatePolicy"`) || strings.Contains(public, `"agent"`) {

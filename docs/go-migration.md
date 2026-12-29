@@ -12,21 +12,33 @@ The PostgreSQL HTTP service and worker share a bounded pgx pool and the existing
 
 ## Verification
 
-For a complete disposable database run use `bash scripts/test-postgres.sh` with Docker and OpenSSL 3. The manual setup below is for debugging individual packages.
-
-Use Go 1.27.5. Run from the backend root. The SQL tests skip when their connection settings are absent.
+From the API root use Go 1.27.5, Docker, OpenSSL 3 and jq. For a focused run, supply a package and an exact test path. A parent test can still run shared setup. A selected child must pass, even when its parent passes.
 
 ~~~sh
-go vet ./...
-go test -race -count=1 -p 1 ./...
-VERCEL_ENV=preview VERCEL_OUTPUT_FILE=/tmp/cockblock-api-go go run -buildvcs=false ./cmd/build
+bash scripts/test-postgres.sh ./internal/service TestDeveloperLifecycle/local/findings
+bash scripts/test-postgres.sh ./internal/worker TestScheduledCycle
 ~~~
 
-For integration tests use a disposable loopback TLS PostgreSQL database named cockblock_go_test with migrations 001–008. Create overline_runtime, apply the grants and permissions block from supabase/pilot.sql, then apply supabase/setup-migrator.sql with an empty release ledger. Use temporary local passwords. Omit hosted Vault and Cron. Set OVERLINE_DATABASE_CA to the test CA. Set OVERLINE_GO_TEST_DATABASE_URL to the restricted role URL, TEST_ADMIN_URL to the local fixture administrator and TEST_MIGRATOR_URL to the local overline_migrator login on 127.0.0.1. Use the same disposable database for all three. Never share credentials with previews.
+For full verification, use a temporary build directory. Run the PowerShell installer on Windows in CI.
 
-The build package tests apply and recheck post-baseline migrations on this disposable database before the feature tests. For a focused package run, first run `go test -count=1 ./cmd/build` with the fixture variables. Run the suite above and then run the following command alone on the empty test database. This test schedules work across tenants.
+~~~sh
+(
+  set -e
+  out=$(mktemp -d)
+  trap 'rm -rf "$out"' EXIT
+  bash .github/test-deployment.sh
+  go mod verify
+  go vet ./...
+  bash scripts/test-postgres.sh
+  VERCEL_ENV=preview VERCEL_OUTPUT_FILE="$out/server" go run -buildvcs=false ./cmd/build
+  sh scripts/build-cli.sh "$out/cli"
+  sh scripts/test-cli.sh
+)
+~~~
 
-    OVERLINE_GO_TEST_WORKER_ONLY=1 go test -race -count=1 ./internal/worker
+Use `PREVIOUS_API_REF=<reviewed-local-commit> bash scripts/test-postgres.sh` for a rollback rehearsal. Choose a trusted revision since its code will run locally. The runner creates a loopback TLS cluster, applies the shared baseline and grants, verifies the ledger, runs the serial race suite and isolates the three scheduler tests. It checks the old binary against the migrated schema when requested. The optional TestRadarHTTPBaseline requires RADAR_HTTP_SAMPLE=1. Any other skipped test fails the disposable run.
+
+`go test -race -count=1 -p 1 ./...` alone skips integration tests without database settings. The [native PostgreSQL option](../README.md#disposable-localhost-setup-without-docker) uses the same role bootstrap for interactive debugging. Leave hosted secrets and production endpoints out of both paths.
 
 Run `go test ./internal/identity -run TestStoredMLDSA44Assertion` for the standalone legacy credential fixture. It checks the saved COSE format, origin, relying party, challenge, user verification, presence and signature handling. Also rehearse sign-in, backup registration, cancellation and sign-in using the backup in a disposable browser workspace.
 
@@ -34,6 +46,6 @@ The suite checks 39 normalized feature responses and status codes, passkey regis
 
 ## Deployment and rollback
 
-The Vercel Go build compiles the Linux server and embeds the signed install.sh from the [agent release](https://github.com/shady-labs/downbad-agent/releases/tag/v1.5.0). Verify the release signature and each SHA-256 entry. Compare the script with the tagged module output before replacing the three files in internal/service/agentrelease and updating the expected tag and digest test. The agent release owns its Docker build toolchain. Run `go mod verify` and compare the served /install.sh with the reviewed release. Exercise claim and report tests against the local fixture before deployment. `go run -buildvcs=false ./cmd/build` runs the existing guarded migration hook after compilation. Production runs the compiled server with `--check-runtime` to verify the configured origin, verified TLS and role privileges without starting a worker or modifying data. Any failure blocks promotion. A preview without an isolated database serves discovery and the installer and returns 503 for database routes. Never copy production credentials into a preview.
+The Vercel Go build compiles the Linux server and embeds the signed install.sh from the [agent release](https://github.com/shady-labs/downbad-agent/releases/tag/v1.6.1). Verify the release signature and each SHA-256 entry. Compare the script with the tagged module output before replacing the three files in internal/service/agentrelease and updating the expected tag and digest test. The agent release owns its Docker build toolchain. Run `go mod verify` and compare the served /install.sh with the reviewed release. Exercise claim and report tests against the local fixture before deployment. `go run -buildvcs=false ./cmd/build` runs the existing guarded migration hook after compilation. Production runs the compiled server with `--check-runtime` to verify the configured origin, verified TLS and role privileges without starting a worker or modifying data. Any failure blocks promotion. A preview without an isolated database serves discovery and the installer and returns 503 for database routes. Never copy production credentials into a preview.
 
 Keep a single Supabase Cron posting to the same protected endpoint every 30 seconds. Do not set `OVERLINE_LOCAL_WORKER` on Vercel. Verify the preview build and installer, then check the production Git SHA, migration log, runtime preflight, signed-out session, admin redirect, public status feed and health over at least 90 seconds. For a regression restore the previous ready API deployment using Vercel rollback. Preserve the existing database, pilot router and scheduler. See [release instructions](../RELEASING.md).

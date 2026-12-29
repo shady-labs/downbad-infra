@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/shady-labs/cockblock-api/internal/postgres"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,13 +13,19 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/shady-labs/cockblock-api/internal/features/deployment"
+	"github.com/shady-labs/cockblock-api/internal/postgres"
 )
 
 const testKey = "disposable-fixture-only"
 const ghEvent = `{"installation":{"id":1},"repository":{"id":2},"deployment":{"id":3,"environment":"production","sha":"abc1234"},"deployment_status":{"state":"success","created_at":"2025-01-01T00:00:00Z"}}`
 const vcEvent = `{"type":"deployment.succeeded","createdAt":1700000000000,"payload":{"team":{"id":"team"},"project":{"id":"project"},"target":null,"deployment":{"id":"dpl","meta":{"githubCommitSha":"aabbccdd"}}}}`
 
-var fixtures = []deploymentBinding{{"github", "1", "2", "hook-demo", testKey}, {"vercel", "team", "project", "hook-demo", testKey}}
+var fixtures = []deployment.Binding{
+	{Provider: "github", Account: "1", Project: "2", Workspace: "hook-demo", Secret: testKey},
+	{Provider: "vercel", Account: "team", Project: "project", Workspace: "hook-demo", Secret: testKey},
+}
 
 func signed(p, body string) *http.Request {
 	r := httptest.NewRequest("POST", "/hooks/deployments/"+p, strings.NewReader(body))
@@ -36,14 +41,15 @@ func signed(p, body string) *http.Request {
 	r.Header.Set(header, prefix+hex.EncodeToString(h.Sum(nil)))
 	return r
 }
+
 func TestBindings(t *testing.T) {
 	for p, b := range map[string]string{"github": ghEvent, "vercel": vcEvent} {
 		h := signed(p, b).Header
 		slug, d, s := verifyRelease(p, h, []byte(b), fixtures, time.Now())
-		if s != 200 || slug != "hook-demo" || !strings.HasPrefix(d.source, p+":") {
+		if s != 200 || slug != "hook-demo" || !strings.HasPrefix(d.Source, p+":") {
 			t.Fatal(p, s)
 		}
-		for _, set := range [][]deploymentBinding{nil, append(fixtures, fixtures...)} {
+		for _, set := range [][]deployment.Binding{nil, append(fixtures, fixtures...)} {
 			if _, _, s = verifyRelease(p, h, []byte(b), set, time.Now()); s != 403 {
 				t.Fatal(s)
 			}
@@ -52,11 +58,17 @@ func TestBindings(t *testing.T) {
 			t.Fatal("invalid signature")
 		}
 	}
+	for _, body := range []string{strings.Replace(ghEvent, "production", "invalid env", 1), strings.Replace(ghEvent, "abc1234", "bad", 1)} {
+		if _, _, code := verifyRelease("github", signed("github", body).Header, []byte(body), fixtures, time.Now()); code != http.StatusBadRequest {
+			t.Fatal("accepted invalid deployment", code)
+		}
+	}
 	failed := strings.Replace(ghEvent, "success", "failure", 1)
 	if _, _, s := verifyRelease("github", signed("github", failed).Header, []byte(failed), fixtures, time.Now()); s != 204 {
 		t.Fatal(s)
 	}
 }
+
 func TestImportReleases(t *testing.T) {
 	raw := os.Getenv("OVERLINE_GO_TEST_DATABASE_URL")
 	if raw == "" {

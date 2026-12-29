@@ -11,6 +11,10 @@ import (
 var environmentName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 var commitRef = regexp.MustCompile(`^[a-fA-F0-9]{6,64}$`)
 
+func validDeployment(env, ref string) bool {
+	return environmentName.MatchString(env) && commitRef.MatchString(ref)
+}
+
 func (q *request) deployments() (result, error) {
 	if q.path != "/v1/deployments" {
 		return result{}, missing
@@ -24,7 +28,7 @@ func (q *request) deployments() (result, error) {
 		if q.err != nil {
 			return result{}, q.err
 		}
-		if !environmentName.MatchString(env) || !commitRef.MatchString(ref) {
+		if !validDeployment(env, ref) {
 			return result{}, bad("Enter an environment name and a 6–64 character hexadecimal commit hash.")
 		}
 		event, err := q.one(`INSERT INTO overline.deployments(workspace,id,environment,commit_ref,created)

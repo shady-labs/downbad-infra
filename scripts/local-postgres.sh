@@ -62,13 +62,7 @@ sql() {
 }
 "$pgbin/psql" -Xq -v ON_ERROR_STOP=1 -h "$tmp" -p "$port" -U postgres -d postgres \
   -c 'CREATE DATABASE cockblock_go_test;'
-sql <<SQL
-CREATE ROLE overline_runtime LOGIN PASSWORD '$password';
-SQL
-for migration in supabase/migrations/00[1-8]_*.sql; do sql < "$migration"; done
-sed -n '/^GRANT USAGE ON SCHEMA overline TO overline_runtime;/,/^\$permissions\$;/p' supabase/pilot.sql | sql
-sql < supabase/setup-migrator.sql
-sql <<< "ALTER ROLE overline_migrator LOGIN PASSWORD '$password';"
+source scripts/postgres-fixture.sh
 
 # Do not inherit provider credentials, remote probes, hosted database settings,
 # Vercel flags or tick secrets. The existing ledger fixture applies migrations.

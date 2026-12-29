@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/shady-labs/cockblock-api/internal/features"
+	"github.com/shady-labs/cockblock-api/internal/features/endpoint"
 )
 
 type plan struct {
@@ -152,7 +153,7 @@ var temporaryVercel = regexp.MustCompile(`(?i)(-git-|-[a-z0-9]{9}-)[a-z0-9-]+[.]
 
 func origin(raw string) string {
 	u, e := url.Parse(raw)
-	if e != nil || temporaryVercel.MatchString(u.Hostname()) || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !features.ValidCoverageTarget("https://"+u.Host+"/") {
+	if e != nil || temporaryVercel.MatchString(u.Hostname()) || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !endpoint.Valid("https://"+u.Host+"/") {
 		return ""
 	}
 	return "https://" + u.Host
@@ -198,7 +199,7 @@ func (s *session) decorate(repos []Repo, installation int64) ([]decorated, error
 }
 func (s *session) review(in input, repo Repo, service Service) (any, error) {
 	u, e := url.Parse(in.Target)
-	if e != nil || origin(in.Target) == "" || !features.ValidCoverageTarget(in.Target) || service.Kind == "worker" {
+	if e != nil || origin(in.Target) == "" || !endpoint.Valid(in.Target) || service.Kind == "worker" {
 		return nil, invalid
 	}
 	if !in.Manual && service.Route != "" && service.Route != u.Path {

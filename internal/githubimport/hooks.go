@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/shady-labs/cockblock-api/internal/features"
+	"github.com/shady-labs/cockblock-api/internal/features/deployment"
 )
 
 func Hook(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
@@ -28,7 +28,7 @@ func (c config) receive(r *http.Request, pool *pgxpool.Pool) int {
 	if err != nil || len(data) > 1<<20 {
 		return 413
 	}
-	if !features.VerifyGitHubSignature(r.Header, data, c.webhook) {
+	if !deployment.VerifyGitHubSignature(r.Header, data, c.webhook) {
 		return 403
 	}
 	delivery := r.Header.Get("X-GitHub-Delivery")

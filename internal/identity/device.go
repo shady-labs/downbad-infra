@@ -18,6 +18,7 @@ import (
 	"github.com/shady-labs/cockblock-api/internal/agents"
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
 	"github.com/shady-labs/cockblock-api/internal/features"
+	"github.com/shady-labs/cockblock-api/internal/features/endpoint"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 )
 
@@ -80,7 +81,7 @@ func Device(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 			scopes := deviceScopes(in.Client, in.Access)
 			if in.Client == "machine" && in.Access == "enroll" && hostName.MatchString(in.Name) && (in.Platform == "windows" || in.Platform == "linux" || in.Platform == "darwin") {
 				scopes = []string{"agent:enroll"}
-				if in.MonitorTarget != "" && !features.ValidCoverageTarget(in.MonitorTarget) {
+				if in.MonitorTarget != "" && !endpoint.Valid(in.MonitorTarget) {
 					return fail(400, "Choose a public endpoint without credentials, query, fragment or secrets.")
 				}
 			} else if in.MonitorTarget != "" || in.Name != "" || in.Platform != "" || in.Port != nil {

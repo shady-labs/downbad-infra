@@ -14,10 +14,12 @@ import (
 	osexec "os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shady-labs/cockblock-api/internal/brand"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 )
@@ -82,15 +84,23 @@ func TestDeveloperPermissions(t *testing.T) {
 }
 
 func TestDeveloperLifecycle(t *testing.T) {
-	t.Run("local", func(t *testing.T) {
-		developerLifecycle(t, "http://localhost:3000", "http://localhost:3000", "overline-session")
+	// The two origins can share one executable, but never CLI credentials.
+	buildCLI := sync.OnceValues(func() (string, error) {
+		cli := filepath.Join(t.TempDir(), "downbad")
+		err := osexec.CommandContext(t.Context(), "go", "build", "-o", cli, "../../cmd/downbad").Run()
+		return cli, err
 	})
-	t.Run("hosted", func(t *testing.T) { developerLifecycle(t, brand.Pilot, brand.Public, "__Host-overline-session") })
+	t.Run("local", func(t *testing.T) {
+		developerLifecycle(t, buildCLI, "http://localhost:3000", "http://localhost:3000", "overline-session")
+	})
+	t.Run("hosted", func(t *testing.T) {
+		developerLifecycle(t, buildCLI, brand.Pilot, brand.Public, "__Host-overline-session")
+	})
 }
 
 // All requests stay inside the test router. Change only the expected browser
 // origin and cookie name, leaving negative origins and missing headers intact.
-func developerLifecycle(t *testing.T, configured, browser, cookie string) {
+func developerLifecycle(t *testing.T, buildCLI func() (string, error), configured, browser, cookie string) {
 	ctx := t.Context()
 	var target string
 	connect := func(name string) *postgres.Store {
@@ -121,12 +131,8 @@ func developerLifecycle(t *testing.T, configured, browser, cookie string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exec := func(query string, args ...any) {
-		t.Helper()
-		if _, err := admin.Exec(ctx, query, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
+	fixture := developerFixture{t, router, admin, browser, cookie}
+	exec, request := fixture.exec, fixture.request
 	issue := func() string {
 		var b [32]byte
 		rand.Read(b[:])
@@ -156,34 +162,9 @@ func developerLifecycle(t *testing.T, configured, browser, cookie string) {
 	exec(seedHost, owner, uuid.NewString(), hash(expired), now-3600000)
 	exec(seedHost, other, foreign, hash("ova_"+issue()), now)
 	checkEnrollment(t, s, router, owner, other, code, expired, foreign)
-	request := func(method, path, session, key, body, from string, status int, expected ...string) string {
-		t.Helper()
-		r := httptest.NewRequest(method, path, strings.NewReader(body))
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Accept", "application/json, text/event-stream")
-		if session != "" {
-			r.AddCookie(&http.Cookie{Name: cookie, Value: session})
-		}
-		if key != "" {
-			r.Header.Set("Authorization", "Bearer "+key)
-		}
-		if from == origin {
-			from = browser
-		}
-		if from != "" {
-			r.Header.Set("Origin", from)
-		}
-		w := httptest.NewRecorder()
-		for _, slug := range expected {
-			r.Header.Add("X-Downbad-Workspace", slug)
-		}
-		router.ServeHTTP(w, r)
-		if w.Code != status {
-			t.Fatalf("%s %s returned %d want %d", method, path, w.Code, status)
-		}
-		return w.Body.String()
-	}
-	checkAgentUpdates(t, router, request, exec, owner, other, first, second, legacy)
+	fixture.run("agent_updates", func(f developerFixture) {
+		checkAgentUpdates(f.t, router, f.request, f.exec, owner, other, first, second, legacy)
+	})
 	const path = "/app/api/developers"
 	const config = `{"name":"test","scopes":["monitors:read","deployments:write","deployments:read"],"expiresInDays":1}`
 	request("GET", path, first, "", "", origin, 200, owner)
@@ -229,7 +210,9 @@ func developerLifecycle(t *testing.T, configured, browser, cookie string) {
 	request("POST", "/v1/servers", "", key, "{}", "", 403)
 	request("DELETE", "/v1/monitors/a", "", key, "", "", 403)
 	request("GET", "/admin/overview", "", key, "", "", 401)
-	checkReports(t, request, exec, owner, first, second, visit, key, now)
+	fixture.run("reports", func(f developerFixture) {
+		checkReports(f.t, f.request, f.exec, owner, first, second, visit, key, now)
+	})
 	request("POST", "/mcp", "", legacy, "{}", "", 401)
 	request("POST", "/mcp", "", key, "{}", "https://unexpected.example", 403)
 	request("POST", "/mcp", "", key, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, "", 200)
@@ -275,8 +258,8 @@ func developerLifecycle(t *testing.T, configured, browser, cookie string) {
 	// Use the real CLI against the in-process router and an isolated home.
 	server := httptest.NewServer(router)
 	defer server.Close()
-	cli := filepath.Join(t.TempDir(), "downbad")
-	if err := osexec.CommandContext(ctx, "go", "build", "-o", cli, "../../cmd/downbad").Run(); err != nil {
+	cli, err := buildCLI()
+	if err != nil {
 		t.Fatal(err)
 	}
 	checkCLI := func(token string, want bool) {
@@ -289,12 +272,24 @@ func developerLifecycle(t *testing.T, configured, browser, cookie string) {
 			t.Fatal("CLI scope or revocation mismatch")
 		}
 	}
-	checkAssets(t, request, exec, owner, other, first, second, legacy, key, visit, cli, server.URL)
-	checkFindings(t, request, exec, other, owner, second, first, visit, legacy, cli, server.URL)
-	checkWebsite(t, request, owner, other, first, second)
-	checkBaselines(t, request, exec, other, owner, second, first, visit, legacy)
-	checkSecurityNotifications(t, request, exec, other, owner, second, first, visit, legacy)
-	checkSecurityJourney(t, request, exec, other, second, cli, server.URL)
+	fixture.run("assets", func(f developerFixture) {
+		checkAssets(f.t, f.request, f.exec, owner, other, first, second, legacy, key, visit, cli, server.URL)
+	})
+	fixture.run("findings", func(f developerFixture) {
+		checkFindings(f.t, f.request, f.exec, other, owner, second, first, visit, legacy, cli, server.URL)
+	})
+	fixture.run("website", func(f developerFixture) {
+		checkWebsite(f.t, f.request, owner, other, first, second)
+	})
+	fixture.run("baselines", func(f developerFixture) {
+		checkBaselines(f.t, f.request, f.exec, other, owner, second, first, visit, legacy)
+	})
+	fixture.run("security_notifications", func(f developerFixture) {
+		checkSecurityNotifications(f.t, f.request, f.exec, other, owner, second, first, visit, legacy)
+	})
+	fixture.run("security_journey", func(f developerFixture) {
+		checkSecurityJourney(f.t, f.request, f.exec, other, second, cli, server.URL)
+	})
 	var queued int
 	if err := admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM overline.outbox WHERE workspace=$1)
         + (SELECT count(*) FROM overline.email_outbox WHERE workspace=$1)`, owner).Scan(&queued); err != nil || queued != 0 {
@@ -306,7 +301,9 @@ func developerLifecycle(t *testing.T, configured, browser, cookie string) {
 		exec("INSERT INTO overline.monitors(workspace,id,name,kind,target,period,timeout,slow,threshold,published,created,due) VALUES($1,$2,$1,'http','https://example.invalid',120,8,500,2,false,0,123456)", slug, monitorID)
 	}
 	checkDashboardLinks(t, request, exec, owner, other, first, second, legacy, key, monitorID, visit)
-	checkEmailAlerts(t, request, exec, owner, other, first, second, legacy, key, monitorID, visit, foreign, s.Pool())
+	fixture.run("email_alerts", func(f developerFixture) {
+		checkEmailAlerts(f.t, f.request, f.exec, owner, other, first, second, legacy, key, monitorID, visit, foreign, s.Pool())
+	})
 	const list = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_monitors","arguments":{}}}`
 	scoped := func(token string) {
 		t.Helper()
@@ -332,4 +329,58 @@ func developerLifecycle(t *testing.T, configured, browser, cookie string) {
 	if err := admin.QueryRow(ctx, "SELECT count(DISTINCT outcome) FROM overline.link_events WHERE workspace=$1", owner).Scan(&kinds); err != nil || kinds != 4 {
 		t.Fatalf("link audit outcomes %d: %v", kinds, err)
 	}
+}
+
+type developerFixture struct {
+	t               *testing.T
+	router          http.Handler
+	admin           *pgxpool.Pool
+	browser, cookie string
+}
+
+// Keep the lifecycle sequential. HTTP and SQL failures must belong to the current subtest.
+func (f developerFixture) run(name string, check func(developerFixture)) {
+	f.t.Helper()
+	if !f.t.Run(name, func(t *testing.T) {
+		child := f
+		child.t = t
+		check(child)
+	}) {
+		f.t.FailNow()
+	}
+}
+
+func (f developerFixture) exec(query string, args ...any) {
+	f.t.Helper()
+	if _, err := f.admin.Exec(f.t.Context(), query, args...); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f developerFixture) request(method, path, session, key, body, from string, status int, expected ...string) string {
+	f.t.Helper()
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Accept", "application/json, text/event-stream")
+	if session != "" {
+		r.AddCookie(&http.Cookie{Name: f.cookie, Value: session})
+	}
+	if key != "" {
+		r.Header.Set("Authorization", "Bearer "+key)
+	}
+	if from == "http://localhost:3000" {
+		from = f.browser
+	}
+	if from != "" {
+		r.Header.Set("Origin", from)
+	}
+	w := httptest.NewRecorder()
+	for _, slug := range expected {
+		r.Header.Add("X-Downbad-Workspace", slug)
+	}
+	f.router.ServeHTTP(w, r)
+	if w.Code != status {
+		f.t.Fatalf("%s %s returned %d want %d", method, path, w.Code, status)
+	}
+	return w.Body.String()
 }
