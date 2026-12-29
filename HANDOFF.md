@@ -1,5 +1,9 @@
 # pninefive API handoff
 
+## Monitoring polish · 29 Dec 2026 UTC
+
+[Agent #15](https://github.com/shady-labs/downbad-agent/issues/15) and [Infrastructure #44](https://github.com/shady-labs/downbad-interface/issues/44) share the [report contract](docs/reliability.md#interface-readings). No migration or new credential. Release owner deploys this receiver first, verifies the runtime and worker, then promotes signed agent v1.6.0 and the installer pins. Keep the existing installer until signature and digest verification. On rollback an older API can reject one in-flight extended report. The agent resumes ordinary sampling. See the PR for PostgreSQL and production evidence.
+
 ## Deployment budget · 28 Dec 2026 UTC
 
 Keep related changes in one PR. Use `bash scripts/check-production.sh` on current master before a manual retry. It checks for a pending production deployment and compares the live tree with master. CI tests the filter on disposable history, including mixed changes, renames and a missing baseline. It would skip one of the last 30 API merges through 6d525d9. Vet, TLS PostgreSQL race suite, standalone worker, preview build, CLI builds and installer checks passed. A dedicated master-only hook is configured. The Production workflow replaces direct Git production builds. Preview branches stay native. Release owner to verify hosted checks, production revision and health. See the companion PR for final rollout status.

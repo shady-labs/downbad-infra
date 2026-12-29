@@ -90,6 +90,16 @@ Start again for HTTP 400, sign in again for 401 and check the current account fo
 
 Migration 016 adds three fields on each existing server. No process runs on a machine as a result of applying SQL. Agents older than v1.4.0 need a one-time local setup to schedule the helper. The host keeps its current identity and history. Removing the server revokes its token, including access to update settings.
 
+### Interface readings
+
+Only a committed 204 from `POST /v1/agent/report` advertises `Pninefive-Interfaces: 1`. Send an ordinary report first. Without that acknowledgement omit `interfaces`. A host configured for two adapters might send this field alongside the unchanged aggregate `rx` and `tx` in bytes per second.
+
+```json
+{"interfaces":[{"slot":1,"state":"ok","rxBps":0,"txBps":800000,"capacityBps":1000000},{"slot":2,"state":"reset"}]}
+```
+
+Supply one to eight distinct slots numbered 1–8. Rates in bits per second are required together for `ok` and absent for `warming`, `reset`, `missing` and `unavailable`. Zero means measured idle traffic. Optional capacity must be positive. Use integers up to 10¹⁵. Reject extra fields, including adapter names and addresses. The next accepted sample replaces all slots, including when omitted. Only the workspace dashboard can read them. Historical rollups, alerts and assistant reads continue to use host totals.
+
 ### What the host can send
 
 The existing server bearer token selects exactly one machine. The helper and reporter cannot change desired settings. Update URLs, commands, caller-provided server IDs and free-form error messages are outside the contract.

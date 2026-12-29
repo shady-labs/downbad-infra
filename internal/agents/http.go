@@ -119,6 +119,7 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string, dashb
 					if now-int64(stamp) < 15000 {
 						return &features.Error{Status: 429, Message: "Report too frequent."}
 					}
+					delete(prev, "interfaces")
 					if services, ok := prev["services"].(object); ok {
 						delete(services, "containers")
 					}
@@ -155,6 +156,7 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string, dashb
 			if err != nil {
 				return err
 			}
+			w.Header().Set("Pninefive-Interfaces", "1")
 			apihttp.JSON(w, 204, nil)
 			return nil
 		}
@@ -214,7 +216,10 @@ AND created<$4 AND jsonb_array_length(history)=0`, slug, match[1], name, time.No
 		return nil
 	}
 	if path == "/v1/servers" && r.Method == "GET" {
-		rows, err := s.Pool.Query(ctx, `SELECT id,name,history,created,
+		rows, err := s.Pool.Query(ctx, `SELECT id,name,
+ CASE WHEN $3 THEN history ELSE ARRAY_TO_JSON(ARRAY(
+   SELECT entry - 'interfaces' FROM jsonb_array_elements(history) WITH ORDINALITY AS samples(entry,idx) ORDER BY idx
+ ))::jsonb END,created,
  CASE WHEN $3 THEN coalesce(updater_status,'{}'::jsonb) || coalesce(agent_build,'{}'::jsonb) END,
  CASE WHEN $3 THEN update_policy END,CASE
  WHEN jsonb_array_length(history)>0 THEN 'active'

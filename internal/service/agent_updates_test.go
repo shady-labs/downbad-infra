@@ -63,9 +63,10 @@ func checkAgentUpdates(t *testing.T, router http.Handler, request assistantReque
 	if readIP() != "" {
 		t.Fatal("hint before first report")
 	}
+	body := sample
 	report := func(header string, status int) {
 		t.Helper()
-		req := httptest.NewRequest("POST", reporter, strings.NewReader(sample))
+		req := httptest.NewRequest("POST", reporter, strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Downbad-Agent", header)
@@ -76,6 +77,9 @@ func checkAgentUpdates(t *testing.T, router http.Handler, request assistantReque
 		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
+		if advertised := w.Header().Get("Pninefive-Interfaces"); (status == 204 && advertised != "1") || (status != 204 && advertised != "") {
+			t.Fatalf("unexpected interface capability %q for status %d", advertised, w.Code)
+		}
 		if w.Code != status {
 			t.Fatalf("agent report returned %d want %d", w.Code, status)
 		}
@@ -169,7 +173,19 @@ func checkAgentUpdates(t *testing.T, router http.Handler, request assistantReque
 	if strings.Contains(public, `"updatePolicy"`) || strings.Contains(public, `"agent"`) {
 		t.Fatal("workspace bearer received updater metadata")
 	}
-	exec("UPDATE overline.servers SET history='[]' WHERE workspace=$1 AND id=$2", owner, machine.ID)
+	ageSample := func() {
+		exec("UPDATE overline.servers SET history=jsonb_set(history,'{-1,time}','1') WHERE workspace=$1 AND id=$2", owner, machine.ID)
+	}
+	ageSample()
+	body = strings.TrimSuffix(sample, "}") + `,"interfaces":[{"slot":1,"state":"ok","rxBps":0,"txBps":512}]}`
+	report(`{"version":"v1.6.0","kind":"linux"}`, 204)
+	if !strings.Contains(request("GET", servers, first, "", "", origin, 200, owner), `"txBps":512`) {
+		t.Fatal("missing dashboard throughput")
+	}
+	if strings.Contains(request("GET", "/v1/servers", "", legacy, "", "", 200), `"interfaces"`) {
+		t.Fatal("bearer received adapter detail")
+	}
+	ageSample()
 	request("POST", reporter, "", token, sample, "", 204)
 	if readIP() != "" {
 		t.Fatal("reused old IP")
@@ -177,7 +193,10 @@ func checkAgentUpdates(t *testing.T, router http.Handler, request assistantReque
 	if read()["version"] != "" {
 		t.Fatal("legacy report reused previous version")
 	}
-	request("GET", servers, first, "", "", origin, 200, owner)
+	inventory = request("GET", servers, first, "", "", origin, 200, owner)
+	if strings.Contains(inventory, `"interfaces"`) || !strings.Contains(inventory, `"rx":1`) {
+		t.Fatal("legacy report retained slot detail or lost aggregate")
+	}
 	request("DELETE", host, first, "", "", origin, 204, owner)
 	request("GET", helper, "", token, "", "", 401)
 	request("POST", helper, "", token, state, "", 401)

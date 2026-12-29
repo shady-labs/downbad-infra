@@ -122,7 +122,7 @@ func (v *validator) services(value any) object {
 func sample(b object) (object, error) {
 	const safe = 1<<53 - 1
 	v := validator{}
-	v.fields(b, "os", "services", "cpu", "memory", "memoryUsed", "disk", "diskUsed", "rx", "tx", "uptime", "cores", "kernel", "arch")
+	v.fields(b, "os", "services", "interfaces", "cpu", "memory", "memoryUsed", "disk", "diskUsed", "rx", "tx", "uptime", "cores", "kernel", "arch")
 	os := b["os"]
 	if os == nil {
 		os = "linux"
@@ -137,6 +137,9 @@ func sample(b object) (object, error) {
 	for _, key := range []string{"rx", "tx"} {
 		result[key] = v.integer(b[key], key, 0, safe)
 	}
+	if x, ok := b["interfaces"]; ok {
+		result["interfaces"] = v.interfaces(x)
+	}
 	if x, ok := b["services"]; ok {
 		result["services"] = v.services(x)
 	}
@@ -144,4 +147,40 @@ func sample(b object) (object, error) {
 		return nil, v.err
 	}
 	return result, nil
+}
+
+// Interface names and addresses stay on the host. Rates and optional link
+// capacity are bits per second, unlike the aggregate byte rates.
+func (v *validator) interfaces(value any) []object {
+	const limit = 1_000_000_000_000_000
+	entries, ok := value.([]any)
+	if !ok || len(entries) < 1 || len(entries) > 8 {
+		v.fail("Expected one to eight interface slots.")
+		return nil
+	}
+	seen := map[int64]bool{}
+	result := make([]object, 0, len(entries))
+	for _, entry := range entries {
+		raw, _ := entry.(object)
+		slot := v.integer(raw["slot"], "slot", 1, 8)
+		if seen[slot] {
+			v.fail("Duplicate interface slot.")
+		}
+		seen[slot] = true
+		state := v.choice(raw["state"], "interface state", "ok", "warming", "reset", "missing", "unavailable")
+		data := object{"state": state, "slot": slot}
+		if state == "ok" {
+			v.fields(raw, "slot", "state", "capacityBps", "rxBps", "txBps")
+			for _, k := range []string{"rxBps", "txBps"} {
+				data[k] = v.integer(raw[k], k, 0, limit)
+			}
+		} else {
+			v.fields(raw, "slot", "state", "capacityBps")
+		}
+		if c, ok := raw["capacityBps"]; ok {
+			data["capacityBps"] = v.integer(c, "capacityBps", 1, limit)
+		}
+		result = append(result, data)
+	}
+	return result
 }
