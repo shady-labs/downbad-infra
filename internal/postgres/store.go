@@ -121,6 +121,20 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    has_table_privilege('overline.link_events','INSERT') AND
    NOT has_table_privilege('overline.link_events','SELECT,UPDATE,DELETE') AND
    has_column_privilege('overline.developer_keys','observation_asset_id','INSERT') AND
+   has_table_privilege('overline.website_observations','SELECT') AND
+   has_table_privilege('overline.website_observations','INSERT') AND
+   NOT has_table_privilege('overline.website_observations','UPDATE,DELETE') AND
+   has_table_privilege('overline.security_baselines','SELECT') AND
+   has_table_privilege('overline.security_baselines','INSERT') AND
+   NOT has_table_privilege('overline.security_baselines','UPDATE,DELETE') AND
+   has_table_privilege('overline.security_notification_routes','SELECT') AND
+   has_table_privilege('overline.security_notification_routes','INSERT') AND
+   has_table_privilege('overline.security_notification_routes','DELETE') AND
+   NOT has_table_privilege('overline.security_notification_routes','UPDATE') AND
+   has_table_privilege('overline.security_notifications','SELECT') AND
+   has_table_privilege('overline.security_notifications','INSERT') AND
+   has_table_privilege('overline.security_notifications','UPDATE') AND
+   NOT has_table_privilege('overline.security_notifications','DELETE') AND
    has_table_privilege('overline.security_findings','SELECT') AND
    has_table_privilege('overline.security_findings','INSERT') AND
    has_table_privilege('overline.security_findings','UPDATE') AND

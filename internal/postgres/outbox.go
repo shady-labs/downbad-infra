@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/shady-labs/cockblock-api/internal/outbox"
@@ -34,10 +35,7 @@ func (s *Store) ClaimDeliveries(ctx context.Context, workspace string, now time.
 			UPDATE overline.outbox o SET lease=$4,lease_until=$5 FROM ready
 			WHERE o.workspace=$1 AND o.id=ready.id
 			RETURNING o.workspace,o.id,o.subscription,o.event,o.payload,o.lease,o.attempts,o.due
-		)
-		SELECT claimed.id,s.url,claimed.event,claimed.payload,claimed.lease,claimed.attempts
-		FROM claimed JOIN overline.subscriptions s ON s.workspace=claimed.workspace AND s.id=claimed.subscription
-		ORDER BY claimed.due,claimed.id`,
+		)`+claimSecurityNotifications,
 		workspace, now.UnixMilli(), limit, rand.Text(), now.Add(deliveryLease).UnixMilli(),
 	)
 	if err != nil {
@@ -50,6 +48,9 @@ func (s *Store) ClaimDeliveries(ctx context.Context, workspace string, now time.
 		if err := rows.Scan(&delivery.ID, &delivery.URL, &delivery.Event, &delivery.Payload, &delivery.Lease, &delivery.Attempts); err != nil {
 			return nil, err
 		}
+		if strings.HasPrefix(delivery.Event, "security.") {
+			delivery.CanSend = s.canSendSecurity(workspace, delivery)
+		}
 		deliveries = append(deliveries, delivery)
 	}
 	return deliveries, rows.Err()
@@ -61,6 +62,9 @@ func (s *Store) FinishDelivery(ctx context.Context, workspace string, delivery o
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	if strings.HasPrefix(delivery.Event, "security.") {
+		return s.finishSecurityNotification(ctx, workspace, delivery, completion)
+	}
 	result, err := s.pool.Exec(ctx, `UPDATE overline.outbox
 		SET attempts=$3,state=$4,due=$5,detail=$6,lease=NULL,lease_until=NULL
 		WHERE workspace=$1 AND id=$2 AND lease=$7 AND state='queued' AND attempts=$8`,

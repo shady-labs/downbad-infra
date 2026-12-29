@@ -30,6 +30,11 @@ func developerPermission(method, path string) string {
 	}
 	resource, _, _ := strings.Cut(strings.TrimPrefix(path, "/v1/"), "/")
 	switch resource {
+	case "baselines":
+		if method == "GET" && path == "/v1/baselines" {
+			return "findings:read"
+		}
+		return ""
 	case "findings":
 		if path == "/v1/findings" && method == "GET" {
 			return "findings:read"
@@ -39,6 +44,9 @@ func developerPermission(method, path string) string {
 			return ""
 		}
 	case "assets", "observations":
+		if path == "/v1/observations/website" && (method == "GET" || method == "POST") {
+			break
+		}
 		if path != "/v1/"+resource || (method != "GET" && method != "POST") {
 			return ""
 		}
@@ -134,7 +142,7 @@ func developerRequest(store *postgres.Store, w http.ResponseWriter, r *http.Requ
 			features.ServeFindings(out, req, store.Pool(), access.Slug, "key:"+access.KeyID)
 			return
 		}
-		if req.URL.EscapedPath() == "/v1/observations" {
+		if required == "observations:read" || required == "observations:write" {
 			if path == "/mcp" || access.Client != "key" {
 				failure(out, 403, "Use a dedicated developer key.")
 				return

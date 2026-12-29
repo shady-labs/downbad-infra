@@ -4,6 +4,8 @@
 
 **Network interfaces** · A successful agent report advertises optional [per-interface readings](docs/reliability.md#interface-readings). Adapter names stay local. Only the signed-in Infrastructure view receives slot details. Ordinary host totals and existing agents continue unchanged.
 
+**Website security** · [Report website measurements](docs/website-monitoring.md) from an authorized source, [compare settings with an approved revision](docs/security-baselines.md) and [route security events](docs/security-notifications.md) to a workspace webhook. Collection and delivery are opt-in. Uptime and incident rules stay independent. This release adds API support only.
+
 **Security findings** · [Review and manage a finding](docs/security-findings.md) from the API or source-built CLI. Each asset and rule has a single record. Exceptions expire automatically and a fresh passing observation verifies recovery.
 
 **Regional packaging** · Run `sh scripts/package-probe.sh bom1` or `sh scripts/package-probe.sh sin1` from the repository root. Each build prints its own directory under `TMPDIR` (default `/tmp`). Deploy only that directory to the matching [regional project](docs/http-locations.md).
@@ -238,14 +240,15 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 │   ├── build/               API compilation, migration checks and preflight
 │   ├── provision/           Create a workspace or rotate its API key
 │   ├── smoke/               Read-only release checks
-│   └── verify/              Disposable deployment-check workspace test
+│   ├── verify/              Disposable deployment-check workspace test
+│   └── website-facts/       Local DNS and content comparison helper
 ├── internal/
 │   ├── mcp/                 Read-only MCP tools and developer OpenAPI
 │   ├── service/             Router and server lifecycle
 │   ├── apihttp/             HTTP response helpers
 │   ├── identity/            Passkeys, workspaces and administration
 │   ├── agents/              Enrollment, telemetry and update policy
-│   ├── features/            Monitor, server link, incident, status and webhook operations
+│   ├── features/            Monitoring, security, incidents, status and webhook operations
 │   ├── monitorapi/          Workspace-scoped monitor reads
 │   ├── publicapi/           Health, public snapshots and heartbeat ingestion
 │   ├── postgres/            Verified TLS pool and data access

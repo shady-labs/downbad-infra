@@ -1,6 +1,6 @@
 # Security findings
 
-A failed [observation](security-observations.md) opens one finding for the workspace, asset and rule. The same rule on another asset creates a separate finding. A site can respond successfully while its certificate is about to expire. The finding has no effect on uptime, incidents or alert delivery.
+A failed [observation](security-observations.md) opens one finding for the workspace, asset and rule. The same rule on another asset creates a separate finding. A site can respond successfully while its certificate is about to expire. Uptime, incident state and uptime alerts stay independent. A member may [opt a webhook into security events](security-notifications.md) for a specific environment.
 
 ## Start with a certificate check
 

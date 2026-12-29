@@ -39,8 +39,11 @@ var operations = []struct{ method, path, scope, summary, query, body string }{
 	{"get", "/v1/findings", "findings", "List findings by most recent failure, 100 per page.", "after", ""},
 	{"get", "/v1/findings/{id}", "findings", "Read a finding with evidence and lifecycle history.", "", ""},
 	{"patch", "/v1/findings/{id}", "findings", "Acknowledge, assign, except until expiry or reopen. Only verified observations resolve findings.", "", "*action owner reason +expiresAt"},
+	{"get", "/v1/baselines", "findings", "Compare the latest setting with its accepted revision. Approval requires a workspace session.", "*assetId *environment *rule", ""},
+	{"get", "/v1/observations/website", "observations", "Read up to 100 normalized website observations and collection limits.", "*assetId", ""},
+	{"post", "/v1/observations/website", "observations", "Submit one website measurement or collection gap using an asset-bound reporter. Never send raw content or secrets.", "", "*assetId *eventId *rule *+observedAt +expiresAt evidenceRef facts gapReason"},
 	{"get", "/v1/observations", "observations", "Latest 100 observations for one asset in source-time order.", "*assetId", ""},
-	{"post", "/v1/observations", "observations", "Submit an asset-bound v1 result or collection gap. Replay returns the original receipt.", "", "*+version *assetId *eventId *rule *ruleVersion *+observedAt *outcome evidenceRef +expiresAt gapReason"},
+	{"post", "/v1/observations", "observations", "Submit an asset-bound v1 result or collection gap. Replay returns the original receipt.", "", "*+version *assetId *eventId *rule *ruleVersion *+observedAt *outcome evidenceRef +expiresAt gapReason setting"},
 	{"get", "/v1/assets", "assets", "List authorized inventory and fresh check coverage. Ratio is null without applicable enabled checks.", "", ""},
 	{"post", "/v1/assets", "assets", "Record a full snapshot keyed by environment, source and sourceId. Returns the stable asset ID.", "", "*kind *name *owner *environment *source *sourceId +lastObservedAt *checks"},
 	{"get", "/v1/deployments", "deployments", "Read deployments", "", ""},
@@ -65,6 +68,8 @@ func field(s string) (string, object) {
 		schema["const"] = 1
 	case "outcome":
 		schema["enum"] = []string{"pass", "fail", "gap"}
+	case "setting":
+		schema["enum"] = strings.Fields("exposure.private exposure.internal exposure.public authentication.none authentication.password authentication.mfa authentication.passkey permissions.read permissions.write permissions.admin encryption.none encryption.transport encryption.at-rest encryption.both updates.manual updates.automatic updates.disabled isolation.shared isolation.dedicated environment-boundaries.separate environment-boundaries.connected")
 	case "gapReason":
 		schema["enum"] = []string{"timeout", "unavailable", "disconnected"}
 	case "kind":
@@ -150,10 +155,10 @@ func specification() object {
 					{"properties": object{"action": object{"enum": []string{"acknowledge", "reopen"}}}, "maxProperties": 1},
 				}
 			}
-			if o.scope == "observations" {
+			if o.path == "/v1/observations" {
 				schema["oneOf"] = []object{
 					{"properties": object{"outcome": object{"const": "gap"}}, "required": []string{"gapReason"}, "maxProperties": 8},
-					{"properties": object{"outcome": object{"enum": []string{"pass", "fail"}}}, "required": []string{"evidenceRef", "expiresAt"}, "maxProperties": 9},
+					{"properties": object{"outcome": object{"enum": []string{"pass", "fail"}}}, "required": []string{"evidenceRef", "expiresAt"}, "not": object{"required": []string{"gapReason"}}, "maxProperties": 10},
 				}
 			}
 			required := []string{}
@@ -166,6 +171,9 @@ func specification() object {
 			}
 			if len(required) > 0 {
 				schema["required"] = required
+			}
+			if o.path == "/v1/observations/website" {
+				websiteSchema(schema, props)
 			}
 			op["requestBody"] = object{"required": true, "content": object{"application/json": object{"schema": schema}}}
 		}
