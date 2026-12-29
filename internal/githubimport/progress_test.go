@@ -74,7 +74,7 @@ func TestGitHubImport(t *testing.T) {
 	}
 	defer store.Close()
 	pool := store.Pool()
-	for _, path := range []string{"existing", "merged", "denied", "closed", "changed", "manual", "conflict", "disconnect", "revoked", "retry"} {
+	for _, path := range []string{"existing", "merged", "denied", "closed", "changed", "manual", "conflict", "disconnect", "revoked", "retry", "vercel"} {
 		t.Run(path, func(t *testing.T) {
 			slug := "gh-" + uuid.NewString()[:12]
 			sql := func(q string, args ...any) {
@@ -94,7 +94,8 @@ func TestGitHubImport(t *testing.T) {
 			block, _ := aes.NewCipher(make([]byte, 32))
 			seal, _ := cipher.NewGCMWithRandomNonce(block)
 			const target = "https://store.example.com/api/health"
-			c := config{Provider: f, cipher: seal, slug: "pninefive-test", allowed: []string{slug}, webhook: strings.Repeat("k", 48), check: func(_ context.Context, v string) bool { return v == target }}
+			build := ""
+			c := config{Provider: f, cipher: seal, slug: "pninefive-test", allowed: []string{slug}, webhook: strings.Repeat("k", 48), check: func(_ context.Context, v string) (bool, string) { return v == target, build }}
 			call := func(in input, want error) any {
 				t.Helper()
 				v, e := c.run(ctx, pool, slug, slug, "browser", in)
@@ -201,6 +202,8 @@ func TestGitHubImport(t *testing.T) {
 				expect("refresh", "deployment")
 				if path == "manual" {
 					f.deployment = Deployment{}
+					expect("refresh", "deployment")
+					sql("UPDATE overline.github_imports SET plan=jsonb_set(plan,'{MergedAt}','1') WHERE workspace=$1")
 					expect("refresh", "manual")
 					expect("verify", "checking")
 				} else {
@@ -209,6 +212,13 @@ func TestGitHubImport(t *testing.T) {
 						expect("refresh", "failed")
 					}
 					f.deployment = Deployment{ID: 8, State: "success", URL: "https://store.example.com"}
+					if path == "vercel" {
+						f.deployment = Deployment{ID: 9, State: "success", Build: hash("current")}
+						expect("refresh", "deployment")
+						build = hash("wrong")
+						expect("refresh", "deployment")
+						build = hash("current")
+					}
 					if path == "conflict" {
 						f.deployment.URL = "https://other.example.com"
 						call(input{Action: "refresh", ID: id}, ErrChanged)

@@ -1,10 +1,16 @@
 # pninefive API handoff
 
+## Vercel detection · 29 Dec 2026 UTC
+
+[GitHub import #122](https://github.com/shady-labs/downbad-interface/issues/122) · [Fixture #2](https://github.com/shady-labs/pninefive-import-fixture/pull/2) confirmed native Vercel reporting. [Fixture #3](https://github.com/shady-labs/pninefive-import-fixture/pull/3) served the new build fingerprint. Replaying the real deployment records in disposable TLS Postgres rejected the preview, verified the live production URL and produced a first worker HTTP 200. The existing hosted monitor stayed in place. No manual deployment record or second project was needed for this rehearsal. Go vet, the preview build, TLS PostgreSQL race suite and previous API compatibility checks passed.
+
+Ship the API before the dashboard. Verify both deployments on #122. Keep the pilot restricted. [Operator steps and rollback](docs/github-import.md#vercel-production-detection). No migration, additional permissions or binary release. Use the newest production deployment only. If several Vercel projects share a revision, a different build must leave setup waiting. Test a fresh user-approved import before broad rollout.
+
 ## GitHub import pilot · 29 Dec 2026 UTC
 
 [GitHub import #122](https://github.com/shady-labs/downbad-interface/issues/122) · Deploy the compatible API first. Migration 033 stores encrypted user grants, expiring challenges, job snapshots, delivery fingerprints and audit outcomes. The scheduler reconciles one due job after regular checks. A signed delivery can wake a job, never approve it. The [operator guide](docs/github-import.md) covers credentials, quota measurements, rollback and disconnect. The local fixtures exercise scoped GitHub calls, concurrent PR recovery, failed deployments, duplicate deliveries, revocation and monitor history.
 
-The release owner should record hosted checks and deployment on #122. The pilot operator must confirm the private app, selected disposable repository, workspace allowlist and one real deployed reading before wider access. Keep existing URL and host flows. No agent or CLI release.
+The initial pilot verified one selected fixture repository and one real deployed reading. Keep the workspace allowlist in place. Keep existing URL and host flows. No agent or CLI release.
 
 ## Agent installer promotion · 29 Dec 2026 UTC
 

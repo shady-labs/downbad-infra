@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Detect native Vercel production deployments on GitHub and match the merged build at the approved URL. Keep previously reviewed PRs intact.
+
 - Add opt-in GitHub App authorization, service discovery, reviewed Next.js PRs and deployment checks. Record the first monitor reading separately from setup.
 
 - Pin the signed v1.6.0 agent manifest and Linux installer. Existing hosts keep their update policy.
