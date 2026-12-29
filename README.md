@@ -1,6 +1,6 @@
 # pninefive API
 
-**GitHub import pilot** · [Configure the GitHub App and rehearse a deployment](docs/github-import.md). A signed-in member can review one service, reuse a private check or propose a Next.js health route. Monitoring starts after deployment verification for generated routes. Migration 033 is additive. Imports default to off.
+**GitHub import pilot** · [Configure the GitHub App and rehearse a deployment](docs/github-import.md). A signed-in member can review one service, reuse a private check or propose a Next.js health route. Monitoring starts after deployment verification for generated routes. For Vercel, [enable GitHub deployments and system variables](docs/github-import.md#vercel-production-detection). pninefive checks the exact production build at the reviewed URL. No Vercel token is needed. Migration 033 is additive. Imports default to off.
 
 **Network interfaces** · A successful agent report advertises optional [per-interface readings](docs/reliability.md#interface-readings). Adapter names stay local. Only the signed-in Infrastructure view receives slot details. Ordinary host totals and existing agents continue unchanged.
 

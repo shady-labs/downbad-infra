@@ -194,6 +194,10 @@ func (s *session) advance(j *job, r Repo, manual bool) error {
 		return ErrChanged
 	}
 	files, diff, err := Template(j.Service)
+	legacy := err == nil && hash(diff) != j.Patch
+	if legacy {
+		files, diff, err = renderTemplate(j.Service, originalHandler, originalTest)
+	}
 	if err != nil || hash(diff) != j.Patch {
 		return ErrChanged
 	}
@@ -229,6 +233,9 @@ func (s *session) advance(j *job, r Repo, manual bool) error {
 			return ErrChanged
 		}
 		j.Merge = p.MergeSHA
+		if j.MergedAt == 0 {
+			j.MergedAt = time.Now().UnixMilli()
+		}
 	default:
 		return ErrChanged
 	}
@@ -262,16 +269,31 @@ func (s *session) advance(j *job, r Repo, manual bool) error {
 		j.State = "failed"
 		return nil
 	case "success":
-		if origin(d.URL) != origin(j.Target) {
+		if d.Build == "" && origin(d.URL) != origin(j.Target) {
 			return ErrChanged
 		}
 	default:
+		// GitHub may report the merge before Vercel announces its deployment.
+		if !manual && time.Since(time.UnixMilli(j.MergedAt)) < 2*time.Minute {
+			j.State = "deployment"
+			return nil
+		}
 		if !manual {
 			j.State = "manual"
 			return nil
 		}
 	}
-	if !s.check(s.ctx, j.Target) {
+	ok, build := s.check(s.ctx, j.Target)
+	// No redirect or request to a URL supplied by GitHub. During alias
+	// propagation the reviewed endpoint can still serve a previous build.
+	if d.Build != "" && (!ok || build != d.Build) && !(legacy && manual && ok && build == "") {
+		j.State = "deployment"
+		if legacy {
+			j.State = "manual"
+		}
+		return nil
+	}
+	if !ok {
 		j.State = "manual"
 		return nil
 	}

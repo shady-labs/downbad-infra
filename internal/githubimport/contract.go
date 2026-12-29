@@ -32,6 +32,7 @@ type Pull struct {
 type Deployment struct {
 	ID         int64
 	State, URL string
+	Build      string // Vercel build fingerprint. Never suggest its temporary hostname.
 } // success, failure, pending or empty; exact SHA and production only
 type Source interface {
 	Paths(ctx context.Context) ([]string, error)

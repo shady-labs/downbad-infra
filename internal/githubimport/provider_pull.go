@@ -27,7 +27,11 @@ func validPlan(repo Repo, base, branch string, files []File) bool {
 		if prefix == "" {
 			prefix = "."
 		}
-		expected, _, err := Template(Service{Root: prefix, Framework: framework, Kind: "pr", Route: healthPath})
+		service := Service{Root: prefix, Framework: framework, Kind: "pr", Route: healthPath}
+		expected, _, err := Template(service)
+		if err == nil && files[0].Content == originalHandler {
+			expected, _, err = renderTemplate(service, originalHandler, originalTest)
+		}
 		if err == nil && files[0] == expected[0] && files[1] == expected[1] {
 			return true
 		}

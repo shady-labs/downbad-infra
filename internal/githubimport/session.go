@@ -31,7 +31,7 @@ type config struct {
 	cipher        cipher.AEAD
 	webhook, slug string
 	allowed       []string
-	check         func(context.Context, string) bool
+	check         func(context.Context, string) (bool, string)
 }
 
 func configured() config {

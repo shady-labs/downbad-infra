@@ -1,0 +1,75 @@
+package githubimport
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestVercelDeployment(t *testing.T) {
+	const bot = `{"id":35613825,"login":"vercel[bot]","type":"Bot"}`
+	const other = `{"id":100,"login":"vercel[bot]","type":"Bot"}`
+	const host = "fixture-2h1mpqsgd-team.vercel.app"
+	actor, author, env, original, state, target := bot, bot, "Production", "Production", "success", "https://"+host
+	transient := false
+	g := fakeGitHub(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case testRepoPath + "/deployments":
+			fmt.Fprintf(w, `[{"id":4,"environment":"%s","original_environment":"%s","sha":"%s","production_environment":false,"transient_environment":%t,"creator":%s}]`, env, original, testHead, transient, actor)
+		case testRepoPath + "/deployments/4/statuses":
+			if r.URL.Query().Get("per_page") != "1" {
+				t.Fatal("expected latest status only")
+			}
+			fmt.Fprintf(w, `[{"environment":"%s","creator":%s,"state":"%s","environment_url":"%s"}]`, env, author, state, target)
+		default:
+			t.Fatal("unexpected request")
+		}
+	})
+	check := func(want string) {
+		t.Helper()
+		d, err := g.Deployment(t.Context(), sampleRepo(), testHead)
+		if err != nil || d.State != want || d.URL != "" || (want == "success" && d.Build != hash("pninefive:"+host+":"+testHead)) || (want != "success" && d.Build != "") {
+			t.Fatalf("%s: %+v %v", want, d, err)
+		}
+	}
+	check("success")
+	env = "Preview"
+	check("")
+	env = "Production"
+	transient = true
+	check("")
+	transient = false
+	actor = other
+	check("")
+	actor = bot
+	author = other
+	check("pending")
+	author = bot
+	original = "Preview"
+	check("pending")
+	original = "Production"
+	state = "inactive"
+	check("failure")
+	state = "success"
+	for _, bad := range []string{"https://vercel.com/project", "https://" + host + ".example.com", "http://" + host, "https://" + host + "/redirect", "https://a.b.vercel.app", "https://" + host + "?token=example"} {
+		target = bad
+		check("pending")
+	}
+}
+
+func TestReviewedOriginalTemplate(t *testing.T) {
+	s := Service{Framework: "Next.js", Root: ".", Kind: "pr", Route: healthPath}
+	old, diff, err := renderTemplate(s, originalHandler, originalTest)
+	if err != nil || !validPlan(sampleRepo(), testBase, testBranch, old) {
+		t.Fatal("original approved template invalidated")
+	}
+	next, updated, err := Template(s)
+	if err != nil || hash(updated) == hash(diff) || !strings.Contains(next[0].Content, "X-Pninefive-Build") {
+		t.Fatal("new review not distinct")
+	}
+	old[1] = next[1]
+	if validPlan(sampleRepo(), testBase, testBranch, old) {
+		t.Fatal("accepted mixed template")
+	}
+}

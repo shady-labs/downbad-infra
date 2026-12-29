@@ -280,12 +280,49 @@ func (d *discovery) next(ctx context.Context, s Service) (Service, error) {
 	return s, nil
 }
 
-const healthHandler = `export function GET() {
-  return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
+const healthHandler = `export async function GET() {
+  const headers = { 'Cache-Control': 'no-store' }
+  const { VERCEL_ENV, VERCEL_URL, VERCEL_GIT_COMMIT_SHA } = process.env
+  if (VERCEL_ENV === 'production' && VERCEL_URL && VERCEL_GIT_COMMIT_SHA) {
+    const build = 'pninefive:' + VERCEL_URL + ':' + VERCEL_GIT_COMMIT_SHA
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(build))
+    headers['X-Pninefive-Build'] = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
+  }
+  return Response.json({ ok: true }, { headers })
 }
 `
 
 const healthTest = `import assert from 'node:assert/strict'
+import test from 'node:test'
+import { GET } from './route.js'
+
+test('GET returns only a basic availability signal', async () => {
+  const response = await GET()
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await response.json(), { ok: true })
+})
+
+test('only production identifies the deployed build', async () => {
+  const saved = process.env
+  try {
+    process.env = { ...saved, VERCEL_ENV: 'preview', VERCEL_URL: 'demo.vercel.app', VERCEL_GIT_COMMIT_SHA: 'a'.repeat(40) }
+    assert.equal((await GET()).headers.get('x-pninefive-build'), null)
+    process.env.VERCEL_ENV = 'production'
+    assert.match((await GET()).headers.get('x-pninefive-build'), /^[a-f0-9]{64}$/)
+  } finally {
+    process.env = saved
+  }
+})
+`
+
+// Preserve the exact bytes of already reviewed PRs during the seven-day setup window.
+const originalHandler = `export function GET() {
+  return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
+}
+`
+
+const originalTest = `import assert from 'node:assert/strict'
 import test from 'node:test'
 import { GET } from './route.js'
 
@@ -300,6 +337,10 @@ test('GET returns only a basic availability signal', async () => {
 // Template generates both the preview and the write from the same immutable
 // bytes. The caller re-discovers the selected service at the reviewed SHA.
 func Template(s Service) ([]File, string, error) {
+	return renderTemplate(s, healthHandler, healthTest)
+}
+
+func renderTemplate(s Service, handler, test string) ([]File, string, error) {
 	if s.Kind != "pr" || s.Route != healthPath || !serviceRoot(s.Root) {
 		return nil, "", ErrChanged
 	}
@@ -312,7 +353,7 @@ func Template(s Service) ([]File, string, error) {
 		return nil, "", ErrChanged
 	}
 	dir := path.Join(s.Root, router, "api/health")
-	files := []File{{path.Join(dir, "route.js"), healthHandler}, {path.Join(dir, "route.test.mjs"), healthTest}}
+	files := []File{{path.Join(dir, "route.js"), handler}, {path.Join(dir, "route.test.mjs"), test}}
 	var diff strings.Builder
 	for _, f := range files {
 		lines := strings.Split(strings.TrimSuffix(f.Content, "\n"), "\n")

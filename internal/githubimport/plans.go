@@ -37,7 +37,7 @@ type job struct {
 	Manual                                          bool
 	Version                                         int
 	Number                                          int
-	Deployment                                      int64
+	Deployment, MergedAt                            int64
 	Result                                          *reading
 }
 
