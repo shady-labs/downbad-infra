@@ -1,5 +1,9 @@
 # pninefive API handoff
 
+## Agent installer promotion · 29 Dec 2026 UTC
+
+The receiver from [#177](https://github.com/shady-labs/downbad-infra/pull/177) precedes this pin. Verified the tag, nine digests, signed manifest, installer and six binaries for [v1.6.0](https://github.com/shady-labs/downbad-agent/releases/tag/v1.6.0). Release owner verifies the hosted installer hash, API revision and fresh worker after deployment. Restore the previous pin separately from installed-host recovery. Keep the CLI at v1.1.5. See the PR for final evidence.
+
 ## Monitoring polish · 29 Dec 2026 UTC
 
 [Agent #15](https://github.com/shady-labs/downbad-agent/issues/15) and [Infrastructure #44](https://github.com/shady-labs/downbad-interface/issues/44) share the [report contract](docs/reliability.md#interface-readings). No migration or new credential. Release owner deploys this receiver first, verifies the runtime and worker, then promotes signed agent v1.6.0 and the installer pins. Keep the existing installer until signature and digest verification. On rollback an older API can reject one in-flight extended report. The agent resumes ordinary sampling. See the PR for PostgreSQL and production evidence.
@@ -246,6 +250,8 @@ An initial encoder and HTTP trial accidentally overlapped; those timing results 
 Final checks passed: `go vet -mod=readonly ./...`; `GOMAXPROCS=2 go test -mod=readonly -race -count=1 -p 1 ./...` (including root architecture checks, with disposable DB settings explicitly empty); focused runtime cache/privacy and synthetic-reference parity tests; and the preview build with a temporary output directory, using `VERCEL_ENV=preview` and `go run -mod=readonly -buildvcs=false ./cmd/build` (`Migration checks complete: validation only`). The HTTP sampler is opt-in and skipped in ordinary suites. A focused verbose run confirmed `TestRadarVisibility` skips without the disposable TLS database; database-backed integration and the separate empty-database worker cycle were not exercised. `git diff --check` passed, and runtime handler/existing tests compare identical to the initial revision. There is no public release, and no runtime behavior to roll back. Remove the baseline benchmark file and this documentation to discard the remaining local work. Any future cache attempt should first address refresh allocation/latency, agree how to assess variance, then rerun equivalent HTTP/compatibility/freshness/failure/race checks with the full gates; encoder savings alone do not justify shipping.
 
 ## Current priorities and pending decisions
+
+**29 Dec 2026** · [Signed agent rollout](#agent-installer-promotion--29-dec-2026-utc). Keep the receiver compatible with older reports.
 
 **Documentation reminder · 26 Dec 2026.** The [PR workflow](.github/workflows/docs.yml) reads changed filenames and addition counts without checking out code. Opening, reopening and new commits trigger it. Editing the handoff in the PR description does not rerun it. Check the latest summary after pushing. An incomplete file list calls for manual review. Verify meaningful edits, per-push freshness and any shared roadmap change during review. See the workflow PR for fixture tests and rollout evidence. No branch rules change.
 

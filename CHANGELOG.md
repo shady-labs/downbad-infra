@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pin the signed v1.6.0 agent manifest and Linux installer. Existing hosts keep their update policy.
+
 - Accept opt-in interface rates and capacity on the latest host sample. Hide slots from bearer clients and keep historical totals unchanged.
 
 - Skip documentation and test deployments before requesting a production build. Check production before manual retries and test deployment decisions on every PR.
