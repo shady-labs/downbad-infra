@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Edit a dashboard alert in place without changing its enabled state. Keep past deliveries when changing recipients and reject stale edits. Server emails include relevant measurements when fresh.
+- Show radar probe regions and public monitor start dates. Flag the pilot’s GitHub Homepage check as external.
+- Clarify local logout and remote revocation under Integrations → Connections in CLI help.
+
 - Report expiry, DNS, HTTPS, header and opt-in content changes from authorized sources. Compare settings against approved revisions and optionally send security events to a webhook by severity and environment. Existing monitors and alert destinations keep their current behavior.
 
 - Suggest production domains during GitHub import without hosting credentials. Keep address discovery separate from deployment verification.

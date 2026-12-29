@@ -82,6 +82,14 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 		req := r.Clone(r.Context())
 		req.URL.Path = "/v1/" + suffix
 		req.URL.RawPath = ""
+		if suffix == "webhooks" || strings.HasPrefix(suffix, "webhooks/") {
+			if len(r.Header.Values("Authorization")) != 0 {
+				failure(w, http.StatusForbidden, "Use a dashboard session.")
+				return
+			}
+			features.ServeDashboardWebhooks(w, req, pool, slug)
+			return
+		}
 		if req.URL.Path == "/v1/servers" || strings.HasPrefix(req.URL.Path, "/v1/servers/") {
 			agent.Dashboard(w, req, slug)
 			return

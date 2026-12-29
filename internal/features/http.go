@@ -168,7 +168,9 @@ func (q *request) serve(w http.ResponseWriter, pool *pgxpool.Pool, resource, act
 		case "incidents":
 			response, err = q.incidents()
 		case "webhooks", "deliveries":
-			response, err = q.alerts()
+			response, err = q.alerts(false)
+		case "dashboard-webhooks":
+			response, err = q.alerts(true)
 		default:
 			return missing
 		}

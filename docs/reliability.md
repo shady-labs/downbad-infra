@@ -1,5 +1,17 @@
 # Reliability contracts
 
+## Editing alerts
+
+The signed-in dashboard lists an opaque `version` per email rule and webhook. Send it as `expectedVersion` alongside the creation fields in a PATCH to `/app/api/email-alerts/rules/:id` or `/app/api/webhooks/:id`. Re-enter the webhook URL. The server never returns it. Activation remains a separate enabled-only PATCH. Bearer clients keep the existing interface.
+
+- A single transaction checks the current version, validates the source and recipients and updates the same rule. Keep the ID and enabled switch. Stale edits return 409. Reopen and review the current rule. Pending deliveries must finish before an edit. A webhook with a security notification route cannot be edited.
+- Migration 037 retains finished delivery records when a recipient leaves a rule. Queued items still require a current recipient mapping. Deleting the entire rule or recipient retains the existing cascading deletion behavior. Changes to labels, recipients, timing or recovery notices preserve open incidents. Changes to email conditions or source restart evaluation.
+- Server messages can include the threshold, measured value and UTC sample time for the affected resources. Missing or stale samples supply no readings. Recovery can identify the cleared condition. Workspace details require sign-in. The recipient stop link remains independent.
+
+## Public measurement context
+
+Radar returns `region` per published entry. Detailed status includes `monitoringSince` in Unix milliseconds for monitored components. Creation time alone cannot establish uninterrupted coverage. The `external` flag requires the configured pilot GitHub Homepage ID, name, HTTP type and exact target. Private URLs and credentials stay out of both responses.
+
 ## Email recipients
 
 - Keep verification and stop proofs separate, high entropy and out of query strings, logs, analytics and auth redirects. Read the fragment in the browser and clear it. Use a cookie-free same-origin POST to `/app/api/email-verification`. The two preview actions return only workspace name, slug and masked email. Link loads and previews make no changes.

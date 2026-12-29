@@ -15,13 +15,15 @@ import (
 )
 
 const help = `pninefive CLI • append --json for compact machine output
+The downbad executable name is supported for compatibility.
 
   version                         Show CLI build version
   login [--write]                 Browser login (optional monitor writes)
   login --mcp [--propose]         Separate assistant login, read-only by default
   login --key                     Paste a scoped key at the hidden prompt
   mcp                             Run MCP over stdio after login --mcp
-  logout [--mcp]                  Forget the local key (revoke in Developers)
+  logout [--mcp]                  Clear local credentials only.
+                                  Revoke grants or keys in Integrations → Connections.
   health                          Check public API and worker readiness
   status                          Workspace and monitor counts by state
   monitors list

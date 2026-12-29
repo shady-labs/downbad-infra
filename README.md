@@ -1,5 +1,9 @@
 # pninefive API
 
+**Alerts** · [Edit a dashboard rule](docs/reliability.md#editing-alerts) without changing its delivery switch. Server emails identify the problem and include fresh measurements when available. CLI help points to Integrations → Connections for revoking access. `downbad logout` clears only the local copy.
+
+**Public monitoring** · Radar lists the probe region. Detailed public status includes the monitor start date, and the pilot’s GitHub Homepage check is marked external. Private targets remain hidden.
+
 **GitHub import** · [Connect GitHub](https://pninefive.xyz/app#monitors?github) to reuse an existing URL or propose a Next.js health route. Review the suggested production URL, choose between domains or enter your own. Suggestions use GitHub metadata and the selected service’s package.json. Vercel users can keep their defaults. [Operator guide](docs/github-import.md) covers public availability, production verification and rollback.
 
 **Network interfaces** · A successful agent report advertises optional [per-interface readings](docs/reliability.md#interface-readings). Adapter names stay local. Only the signed-in Infrastructure view receives slot details. Ordinary host totals and existing agents continue unchanged.

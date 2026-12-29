@@ -20,9 +20,10 @@ var original = map[string]catalogEntry{
 	"api":      {"api", "down bad API", "https://overline-pilot.vercel.app/health", "58f6cecf-d2ac-4b04-9d24-1164c565fd47"},
 	"status":   {"status", "down bad status", "https://overline-pilot.vercel.app/status/pilot", "8768465d-6e42-411c-92c9-798c789300a3"},
 }
+var githubHomepage = catalogEntry{"github", "GitHub Homepage", "https://github.com/", "f5b4e195-f486-4d72-9d27-ffd024d83a89"}
 var catalog = []catalogEntry{
 	{"down-bad", "pninefive gateway", radar.Home.URL, radar.Home.ID},
-	{"github", "GitHub Homepage", "https://github.com/", "f5b4e195-f486-4d72-9d27-ffd024d83a89"},
+	githubHomepage,
 	{"cloudflare", "Cloudflare", "https://www.cloudflare.com/", "2455e219-7a84-495c-9de0-9968bb96392f"},
 	{"npm", "npm Registry", "https://registry.npmjs.org/", "84f9aaf5-112b-48f4-951b-2a97e116f575"},
 	{"api", "pninefive API", radar.Health.URL, radar.Health.ID},
@@ -34,6 +35,7 @@ var catalog = []catalogEntry{
 }
 
 type RadarItem struct {
+	Region       string          `json:"region,omitempty"`
 	MeasuredPath string          `json:"measuredPath,omitempty"`
 	Slug         string          `json:"slug"`
 	Name         string          `json:"name"`
@@ -66,7 +68,7 @@ SELECT c.slug,c.label,CASE c.url
  WHEN 'https://pninefive.xyz/' THEN '/'
  WHEN 'https://pninefive.xyz/health' THEN '/health'
  WHEN 'https://pninefive.xyz/status/pilot' THEN '/status/pilot'
- ELSE '' END,m.state,m.period,m.checked,m.due,
+ ELSE '' END,m.state,m.period,m.checked,m.due,m.region,
  (SELECT json_agg(s ORDER BY s.time) FROM (
    SELECT time,state,latency FROM overline.checks WHERE workspace=m.workspace AND monitor=m.id
    ORDER BY time DESC LIMIT 24
@@ -131,7 +133,7 @@ func (db *Store) radarAt(ctx context.Context, until int64) ([]RadarItem, error) 
 	result := make([]RadarItem, 0, len(catalog))
 	for rows.Next() {
 		var item RadarItem
-		if err := rows.Scan(&item.Slug, &item.Name, &item.MeasuredPath, &item.State, &item.Period, &item.Checked, &item.NextDue, &item.Samples, &item.Incidents, &item.Windows); err != nil {
+		if err := rows.Scan(&item.Slug, &item.Name, &item.MeasuredPath, &item.State, &item.Period, &item.Checked, &item.NextDue, &item.Region, &item.Samples, &item.Incidents, &item.Windows); err != nil {
 			return nil, err
 		}
 		// Rebrand only the public label after the exact stored name and target match.

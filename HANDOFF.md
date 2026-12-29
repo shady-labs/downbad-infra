@@ -1,5 +1,13 @@
 # pninefive API handoff
 
+## Alert edits and public context · 29 Dec 2026 UTC
+
+Apply migration 037 before the API, then deploy the interface. [Alert edits](docs/reliability.md#editing-alerts) preserve delivery history and paused state. Keep opt-outs in force. Check a paused edit, stale tab and a recipient change on a disposable workspace. Server notification content was tested with fixtures only. Radar exposes the probe region. Public status adds monitor start dates and marks only the pilot’s exact GitHub Homepage check external.
+
+The local Go vet, race, disposable TLS database, previous executable and preview build checks passed. Confirm the live migration, worker and public output after deployment. For rollback restore the previous interface and API in that order and keep 037. The earlier worker can use the new schema.
+
+CLI v1.1.6 is a help-only candidate. All six builds and checksums passed locally. Verify release provenance and run the hosted installer tests before changing the served pin. Existing sessions and agent updates are independent.
+
 ## Website security and drift · 29 Dec 2026 UTC
 
 [API epic #80](https://github.com/shady-labs/downbad-infra/issues/80) · Backend only. [Website intake](docs/website-monitoring.md) (#36) evaluates facts supplied by an authorized reporter. It never fetches a site. The source owns measurement accuracy, collection cadence, local exclusions and fingerprint keys. [Baseline decisions](docs/security-baselines.md) (#37) require a current member and a fresh, matching asset, environment, rule, observation and revision. An accepted difference does not dismiss a finding. [Security delivery](docs/security-notifications.md) (#38) defaults off. A member can explicitly route new events by environment and severity to an existing workspace-wide webhook. Deduplicate retries by delivery ID. No dashboard edits, new secrets, release pins or changes to email.

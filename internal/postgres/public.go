@@ -86,9 +86,10 @@ func (s *Store) PublicStatus(ctx context.Context, slug string, now int64, compac
 
 func publicComponents(ctx context.Context, tx pgx.Tx, slug string, now int64, compact bool) ([]publicapi.Component, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT id,name,state,uptime,daily,source,checked,period,windows FROM (
+		SELECT id,name,state,uptime,daily,source,checked,period,windows,created,external FROM (
 			SELECT m.id,m.name,CASE WHEN m.paused THEN 'paused' ELSE m.state END AS state,
 				h.uptime,h.daily,'' AS source,0 AS section,m.created,m.checked,m.period,
+                (m.workspace='pilot' AND m.kind='http' AND m.id=$5 AND m.name=$6 AND m.target=$7) AS external,
                 CASE WHEN $4 THEN NULL ELSE (
                    SELECT json_agg(w ORDER BY days) FROM (
                     SELECT days,$3::bigint AS until,min(first_check) AS since,max(last_check) AS observed,sum(total) AS total,sum(passing) AS passing,
@@ -117,9 +118,9 @@ func publicComponents(ctx context.Context, tx pgx.Tx, slug string, now int64, co
 			) h
 			WHERE m.workspace=$1 AND m.published
 			UNION ALL
-			SELECT id,name,state,NULL,NULL,'manual',1,created,NULL,NULL,NULL
+			SELECT id,name,state,NULL,NULL,'manual',1,created,NULL,NULL,false,NULL
 			FROM overline.status_components WHERE workspace=$1
-		) components ORDER BY section,created,id`, slug, now-statusWindow.Milliseconds(), now, compact)
+		) components ORDER BY section,created,id`, slug, now-statusWindow.Milliseconds(), now, compact, githubHomepage.id, githubHomepage.label, githubHomepage.url)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +130,8 @@ func publicComponents(ctx context.Context, tx pgx.Tx, slug string, now int64, co
 	for rows.Next() {
 		var item publicapi.Component
 		var daily, windows []byte
-		if err := rows.Scan(&item.ID, &item.Name, &item.State, &item.Uptime, &daily, &item.Source, &item.CheckedAt, &item.IntervalSeconds, &windows); err != nil {
+		var created int64
+		if err := rows.Scan(&item.ID, &item.Name, &item.State, &item.Uptime, &daily, &item.Source, &item.CheckedAt, &item.IntervalSeconds, &windows, &created, &item.External); err != nil {
 			return nil, err
 		}
 		item.Name = pilotLabel(slug, item.ID, item.Name)
@@ -140,6 +142,9 @@ func publicComponents(ctx context.Context, tx pgx.Tx, slug string, now int64, co
 			}
 			item.Daily = daily
 			item.Windows = windows
+			if created > 0 && created <= now {
+				item.MonitoringSince = &created
+			}
 		}
 		components = append(components, item)
 	}
