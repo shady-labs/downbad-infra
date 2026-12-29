@@ -98,6 +98,9 @@ func TestGitHubImport(t *testing.T) {
 			c := config{Provider: f, cipher: seal, slug: "pninefive-test", allowed: []string{slug}, webhook: strings.Repeat("k", 48), check: func(_ context.Context, v string) (bool, string, string) { return v == target, build, marker }}
 			if path == "public" {
 				c.allowed = []string{"*"}
+				delete(f.files, "apps/web/package.json")
+				delete(f.files, "apps/web/app/health/route.ts")
+				f.repo.homepage = "https://store.example.com/"
 			}
 			call := func(in input, want error) any {
 				t.Helper()
@@ -143,16 +146,28 @@ func TestGitHubImport(t *testing.T) {
 				t.Fatal("credential storage")
 			}
 			in := input{Action: "discover", Installation: 4, Repo: 8, SHA: testBase, Name: f.repo.Name, Branch: f.repo.Branch, Root: "apps/store", Target: target}
-			if len(call(in, nil).(object)["services"].([]Service)) != 2 {
+			discovered := call(in, nil).(object)
+			services := discovered["services"].([]Service)
+			if path == "public" {
+				choices := discovered["suggestions"].(map[string][]suggestion)[in.Root]
+				if len(services) != 1 || len(choices) != 1 || choices[0].Source != "homepage" {
+					t.Fatal("homepage discovery")
+				}
+				in.Target = choices[0].Origin + services[0].Route
+				if in.Target != target {
+					t.Fatal("wrong suggested endpoint")
+				}
+			} else if len(services) != 2 {
 				t.Fatal("monorepo")
 			}
 			in.Action = "plan"
 			in.Branch = "old"
 			call(in, ErrChanged)
 			in.Branch = "main"
+			reviewed := in.Target
 			in.Target = "https://127.0.0.1/api/health"
 			call(in, invalid)
-			in.Target = target
+			in.Target = reviewed
 			if path == "existing" {
 				in.Root = "apps/web"
 				in.Target = "https://web.example.com/health"

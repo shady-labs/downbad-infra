@@ -42,9 +42,10 @@ func serviceRoot(root string) bool {
 }
 
 type discovery struct {
-	src   Source
-	tree  map[string]bool
-	reads int
+	src       Source
+	manifests map[string]packageHints
+	tree      map[string]bool
+	reads     int
 }
 
 func (d *discovery) read(ctx context.Context, name string) (string, error) {
@@ -66,6 +67,10 @@ func (d *discovery) read(ctx context.Context, name string) (string, error) {
 // safe folder grammar, including hidden folders. Return an explicit manual
 // option for unrecognized projects.
 func Discover(ctx context.Context, src Source) ([]Service, error) {
+	return discover(ctx, src, nil)
+}
+
+func discover(ctx context.Context, src Source, manifests map[string]packageHints) ([]Service, error) {
 	paths, err := src.Paths(ctx)
 	if err != nil {
 		return nil, err
@@ -73,7 +78,7 @@ func Discover(ctx context.Context, src Source) ([]Service, error) {
 	if len(paths) > 10000 {
 		return nil, ErrLarge
 	}
-	d := discovery{src: src, tree: make(map[string]bool, len(paths))}
+	d := discovery{src: src, manifests: manifests, tree: make(map[string]bool, len(paths))}
 	roots := map[string]bool{}
 	for _, name := range paths {
 		d.tree[name] = true
@@ -116,10 +121,11 @@ func Discover(ctx context.Context, src Source) ([]Service, error) {
 }
 
 type packageManifest struct {
-	Dependencies    map[string]string
-	DevDependencies map[string]string
-	Scripts         map[string]string
-	Type            string
+	Homepage, Pninefive json.RawMessage
+	Dependencies        map[string]string
+	DevDependencies     map[string]string
+	Scripts             map[string]string
+	Type                string
 }
 
 func (d *discovery) service(ctx context.Context, root string) (Service, error) {
@@ -139,6 +145,9 @@ func (d *discovery) service(ctx context.Context, root string) (Service, error) {
 		}
 		if json.Unmarshal([]byte(content), &p) != nil {
 			return s, nil
+		}
+		if d.manifests != nil {
+			d.manifests[root] = readHints(p)
 		}
 		next := p.Dependencies["next"] != "" || p.DevDependencies["next"] != ""
 		express := p.Dependencies["express"] != "" || p.DevDependencies["express"] != ""

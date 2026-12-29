@@ -1,6 +1,6 @@
 # pninefive API
 
-**GitHub import** · [Connect GitHub](https://pninefive.xyz/app#monitors?github) to reuse an existing URL or propose a Next.js health route. Each member reviews one service at a time. Vercel users can keep their defaults. [Operator guide](docs/github-import.md) covers public availability, production verification and rollback.
+**GitHub import** · [Connect GitHub](https://pninefive.xyz/app#monitors?github) to reuse an existing URL or propose a Next.js health route. Review the suggested production URL, choose between domains or enter your own. Suggestions use GitHub metadata and the selected service’s package.json. Vercel users can keep their defaults. [Operator guide](docs/github-import.md) covers public availability, production verification and rollback.
 
 **Network interfaces** · A successful agent report advertises optional [per-interface readings](docs/reliability.md#interface-readings). Adapter names stay local. Only the signed-in Infrastructure view receives slot details. Ordinary host totals and existing agents continue unchanged.
 

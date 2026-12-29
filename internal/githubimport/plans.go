@@ -104,7 +104,11 @@ func (s *session) dispatch(in input) (any, error) {
 		if in.Action == "plan" && (sha != in.SHA || repo.Name != in.Name || repo.Branch != in.Branch) {
 			return nil, ErrChanged
 		}
-		services, err := Discover(ctx, s.Source(repo, sha))
+		var manifests map[string]packageHints
+		if in.Action == "discover" {
+			manifests = make(map[string]packageHints)
+		}
+		services, err := discover(ctx, s.Source(repo, sha), manifests)
 		if err != nil {
 			return nil, err
 		}
@@ -121,10 +125,20 @@ func (s *session) dispatch(in input) (any, error) {
 			return nil, err
 		}
 		out := object{"repo": result[0], "sha": sha, "services": services}
-		// A monorepo deployment need not describe the selected service.
+		var deployment Deployment
+		if len(services) == 1 && services[0].Kind != "worker" {
+			if d, e := s.Deployment(ctx, repo, sha); e == nil {
+				deployment = d
+			}
+		}
+		hints := productionSuggestions(services, repo.homepage, deployment, manifests)
+		if len(hints) > 0 {
+			out["suggestions"] = hints
+		}
+		// Older dashboards only understand one deployment-derived origin.
 		if len(services) == 1 {
-			if d, e := s.Deployment(ctx, repo, sha); e == nil && d.State == "success" && origin(d.URL) != "" {
-				out["production"] = origin(d.URL)
+			if choices := hints[services[0].Root]; len(choices) == 1 && choices[0].Source == "deployment" {
+				out["production"] = choices[0].Origin
 			}
 		}
 		return out, nil

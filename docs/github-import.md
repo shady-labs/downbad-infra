@@ -2,6 +2,14 @@
 
 [Import from GitHub](https://pninefive.xyz/app#monitors?github) is available in regular signed-in workspaces. Authorize your GitHub account and install [pninefive-monitoring](https://github.com/apps/pninefive-monitoring) for selected repositories. An organization owner may need to approve. Each user sees only repositories shared with the installation and accessible to that user. Workspace access remains separate. A generated PR requires push access and review. No agent, MCP connection, Vercel token or hosting changes are required.
 
+## Production URL suggestions
+
+Discovery returns optional `suggestions` keyed by service root. For a single service, consider the current commit’s successful production environment URL and the GitHub **About → Website** field. For each service, also read `homepage` and optional `pninefive.productionUrl` from its existing `package.json`. For example, add `"pninefive": {"productionUrl": "https://shop.example.com"}` to a service manifest if your repository contains several apps. Workers get no suggestions.
+
+Accept HTTPS origins or the exact health path. Drop credentials, queries, fragments, private IP literals, recognized temporary Vercel addresses and dashboard links. Normalize and deduplicate origins. A single match can be edited, several require a choice and zero leaves manual entry. A homepage may point to a different site. Always review the resolved endpoint.
+
+No extra permissions, DNS queries or HTTP probes during discovery. Raw metadata stays out of the repository list and saved plan. The reviewed URL still passes normal target validation and network checks. A hint cannot prove a deployment. Test with a homepage alone, conflicting sources, a multi-service repository, and no hints. Roll back the web first, then the API. Older clients still receive `production` for one unambiguous deployment.
+
 ## Operator setup
 
 1. The hosted app is public. [Public installation](https://docs.github.com/en/apps/creating-github-apps/setting-up-a-github-app/making-a-github-app-public-or-private) lets other owners install the app. It does not grant access to existing installations or require a Marketplace listing.
