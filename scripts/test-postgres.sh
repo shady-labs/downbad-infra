@@ -2,6 +2,15 @@
 # Disposable, loopback-only fixture. No hosted credentials or scheduler.
 set -euo pipefail
 umask 077
+cd "$(dirname "$0")/.."
+if (( $# != 0 )); then
+  if [[ $# != 2 || -n ${PREVIOUS_API_REF:-} || ! $1 =~ ^\./[a-zA-Z0-9_/-]+$ || ! ${2:-} =~ ^Test[a-zA-Z0-9_]+(/[a-zA-Z0-9_-]+)*$ ]]; then
+    echo "usage: $0 [./package TestName[/subtest]] (omit arguments for release rehearsal)" >&2
+    exit 2
+  fi
+  go list "$1" >/dev/null
+fi
+command -v jq >/dev/null || { echo 'jq is required to verify test results' >&2; exit 2; }
 tmp=$(mktemp -d)
 db=
 cleanup() {
@@ -25,13 +34,8 @@ sql() { docker exec -i "$db" psql -Xq -v ON_ERROR_STOP=1 -U postgres -d cockbloc
 sql <<SQL
 ALTER SYSTEM SET ssl = on;
 SELECT pg_reload_conf();
-CREATE ROLE overline_runtime LOGIN PASSWORD '$password';
 SQL
-for migration in supabase/migrations/00[1-8]_*.sql; do sql < "$migration"; done
-# Use the same runtime grants as the pilot without loading Vault or Cron.
-sed -n '/^GRANT USAGE ON SCHEMA overline TO overline_runtime;/,/^\$permissions\$;/p' supabase/pilot.sql | sql
-sql < supabase/setup-migrator.sql
-sql <<< "ALTER ROLE overline_migrator LOGIN PASSWORD '$password';"
+source scripts/postgres-fixture.sh
 addr=$(docker port "$db" 5432/tcp)
 [[ $addr =~ ^127\.0\.0\.1:[0-9]+$ ]]
 export OVERLINE_DATABASE_CA
@@ -40,12 +44,32 @@ export TEST_ADMIN_URL="postgresql://postgres:$password@$addr/cockblock_go_test"
 export TEST_MIGRATOR_URL="postgresql://overline_migrator:$password@$addr/cockblock_go_test"
 export OVERLINE_GO_TEST_DATABASE_URL="postgresql://overline_runtime:$password@$addr/cockblock_go_test"
 unset OVERLINE_GO_TEST_WORKER_ONLY
+# go test exits zero for a typo in -run and for skipped tests.
+run_tests() {
+  local required=$1 log="$tmp/results.json"
+  shift
+  if ! go test -json -race -count=1 -p 1 "$@" > "$log"; then
+    jq -r 'select(.Action=="output" or .Action=="build-output") | .Output' "$log" >&2
+    return 1
+  fi
+  jq -rs --arg required "$required" '
+    map(select(.Test and (.Action=="pass" or .Action=="skip"))) as $events |
+    [$events[] | select(.Action=="pass") | .Test] as $passed |
+    [$events[] | select(.Action=="skip") | .Test] as $skipped |
+    (($required | split("|")) - $passed) as $missing |
+    "Passed \($passed|length) tests and subtests. Skipped \($skipped|length) \($skipped|join(", "))",
+    if ($missing|length)>0 then error("Did not pass: \($missing|join(", "))")
+    elif ($passed|length)==0 then error("No tests passed")
+    elif ($skipped - ["TestRadarHTTPBaseline"] | length)>0 then error("Unexpected skip")
+    else empty end' "$log"
+}
+worker='TestScheduledCycle|TestRemoteCoverage|TestScheduledEmail'
 # Optional release rehearsal. Run only with a reviewed local revision.
 if [[ -n ${PREVIOUS_API_REF:-} ]]; then
   mkdir "$tmp/previous"
   git archive "$PREVIOUS_API_REF" | tar -x -C "$tmp/previous"
-  (cd "$tmp/previous" && go test -race -count=1 ./cmd/build -run '^TestLedger$')
-  (cd "$tmp/previous" && go test -race -count=1 ./internal/service -run '^TestDeveloperLifecycle$')
+  (cd "$tmp/previous" && run_tests TestLedger ./cmd/build -run '^TestLedger$')
+  (cd "$tmp/previous" && run_tests TestDeveloperLifecycle ./internal/service -run '^TestDeveloperLifecycle$')
   sql <<< "INSERT INTO overline.admin_audit(id,actor,action,target,detail,created) VALUES ('rehearsal','retired','enter','fixture','',1);"
   # Rehearse the import only when upgrading a pre-findings observation schema.
   if [[ -f "$tmp/previous/supabase/migrations/027_security_observations.sql" && ! -f "$tmp/previous/supabase/migrations/032_security_findings.sql" ]]; then
@@ -58,7 +82,17 @@ INSERT INTO overline.security_observations(workspace,id,asset_id,writer_id,versi
 SQL
   fi
 fi
-go test -race -count=1 -p 1 ./...
+run_tests TestLedger ./cmd/build -run '^TestLedger$'
+if (( $# )); then
+  if [[ $1 == ./internal/worker && ${2%%/*} =~ ^($worker)$ ]]; then export OVERLINE_GO_TEST_WORKER_ONLY=1; fi
+  if [[ $1 != ./cmd/build || $2 != TestLedger ]]; then
+    # Go treats each slash-delimited name as its own regular expression.
+    pattern=$(sed 's|/|$/^|g' <<< "$2")
+    run_tests "$2" "$1" -run "^$pattern$"
+  fi
+  exit 0
+fi
+run_tests 'TestDeveloperLifecycle|TestAccountAndAdminLifecycle' ./... -skip "^(TestLedger|$worker)$"
 sql <<'SQL'
 DO $$ BEGIN
  IF EXISTS (SELECT FROM overline.workspaces WHERE slug='finding-rehearsal') THEN
@@ -98,8 +132,8 @@ SQL
 if [[ -n ${PREVIOUS_API_REF:-} ]]; then
   # Roll back the executable only. Never roll back the schema.
   (cd "$tmp/previous"
-   go test -race -count=1 -p 1 ./internal/identity ./internal/service -run '^(TestDeveloperLifecycle|TestAccountAndAdminLifecycle)$'
-   OVERLINE_GO_TEST_WORKER_ONLY=1 go test -race -count=1 ./internal/worker -run '^TestScheduledCycle$')
+   run_tests 'TestDeveloperLifecycle|TestAccountAndAdminLifecycle' ./internal/identity ./internal/service -run '^(TestDeveloperLifecycle|TestAccountAndAdminLifecycle)$'
+   OVERLINE_GO_TEST_WORKER_ONLY=1 run_tests TestScheduledCycle ./internal/worker -run '^TestScheduledCycle$')
   sql <<'SQL'
 DO $$ BEGIN
  IF NOT EXISTS (SELECT FROM overline.admin_audit WHERE id='rehearsal' AND actor='retired' AND decision='allow')
@@ -107,4 +141,4 @@ DO $$ BEGIN
 END $$;
 SQL
 fi
-OVERLINE_GO_TEST_WORKER_ONLY=1 go test -race -count=1 -v ./internal/worker
+OVERLINE_GO_TEST_WORKER_ONLY=1 run_tests "$worker" ./internal/worker -run "^($worker)$"

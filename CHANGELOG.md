@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Use database time for accepted reports and their 90-second IP suggestions. Keep stale and future hints hidden.
+- Select individual API journeys on disposable PostgreSQL. Share bootstrap and storage fixtures, verify selected tests ran and isolate worker cycles. Separate target parsing and provider verification from workspace writes.
+
 - The verified installers now offer agent v1.6.1 and CLI v1.1.6. Existing command names, host identity and saved sessions stay the same.
 
 - Edit a dashboard alert in place without changing its enabled state. Keep past deliveries when changing recipients and reject stale edits. Server emails include relevant measurements when fresh.

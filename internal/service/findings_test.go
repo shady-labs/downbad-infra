@@ -120,11 +120,20 @@ func checkFindings(t *testing.T, request assistantRequest, seed func(string, ...
 	if detail("excepted").ExceptionReason != "renewal scheduled" {
 		t.Fatal("missing exception")
 	}
-	// Exercise server-time expiry without waiting for a scheduler.
-	until := time.Now().Add(1500 * time.Millisecond)
+	until := time.Now().Add(time.Minute)
 	body := fmt.Sprintf(`{"action":"except","reason":"temporary","expiresAt":%d}`, until.UnixMilli())
 	request("PATCH", dashboard+"/"+id, session, "", body, origin, 200, workspace)
-	time.Sleep(time.Until(until.Add(5 * time.Millisecond)))
+	if detail("excepted").ExceptionReason != "temporary" {
+		t.Fatal("missing replacement exception")
+	}
+	// Age just this fixture, keeping the history and current deadline in sync.
+	seed(`WITH aged AS (
+	    UPDATE overline.security_findings SET exception_until=exception_until-$3::bigint
+	    WHERE workspace=$1 AND id=$2 AND status='excepted' RETURNING workspace,id
+	)
+	UPDATE overline.security_finding_history h
+	SET created=created-$3::bigint,exception_until=exception_until-$3::bigint
+	FROM aged WHERE h.workspace=aged.workspace AND h.finding_id=aged.id`, workspace, id, (2 * time.Minute).Milliseconds())
 	if got := detail("open"); got.ExceptionReason != "" || got.History[0].Action != "exceptionExpired" {
 		t.Fatal("exception did not expire")
 	}

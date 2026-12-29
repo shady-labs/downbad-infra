@@ -105,14 +105,16 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string, dashb
 			err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 				var history []object
 				var workspace, server string
-				err := tx.QueryRow(ctx, "SELECT workspace,id,history FROM overline.servers WHERE token_hash=$1 FOR UPDATE", hash(key[1])).Scan(&workspace, &server, &history)
+				// Use the same clock as CurrentReportIP even when the API host is ahead.
+				var now int64
+				err := tx.QueryRow(ctx, `SELECT workspace,id,history,(extract(epoch FROM clock_timestamp())*1000)::bigint
+ FROM overline.servers WHERE token_hash=$1 FOR UPDATE`, hash(key[1])).Scan(&workspace, &server, &history, &now)
 				if errors.Is(err, pgx.ErrNoRows) {
 					return invalidToken
 				}
 				if err != nil {
 					return err
 				}
-				now := time.Now().UnixMilli()
 				if n := len(history); n > 0 {
 					prev := history[n-1]
 					stamp, _ := prev["time"].(float64)

@@ -7,31 +7,33 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/shady-labs/cockblock-api/internal/features/endpoint"
 	"github.com/shady-labs/cockblock-api/internal/network"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 )
 
+var invalidTarget = bad("Choose a public HTTP(S) URL or TCP host:port without credentials, private addresses, query, fragment or secrets.")
 var coverageChanged = &Error{409, "The selected monitor changed. Review the endpoint in Infrastructure."}
 
 // ApproveCoverage checks quota and snapshots the existing private check, if
 // any. Empty string means the user reviewed a new check. NULL is never approval.
 func ApproveCoverage(ctx context.Context, tx pgx.Tx, slug, target string) (string, error) {
 	q := request{ctx: ctx, tx: tx, slug: slug}
-	v, err := parseCoverageTarget(target)
-	if err != nil {
-		return "", err
+	v, valid := endpoint.Parse(target)
+	if !valid {
+		return "", invalidTarget
 	}
 	return q.coverageMatch(v)
 }
 
 // Match by canonical endpoint, never by a label, server address or DNS result.
 // Workspace locking serializes decisions against ordinary monitor creation.
-func (q *request) coverageMatch(v coverageTarget) (string, error) {
+func (q *request) coverageMatch(v endpoint.Target) (string, error) {
 	l, err := q.limits(true)
 	if err != nil {
 		return "", err
 	}
-	items, err := postgres.CoverageCandidates(q.ctx, q.tx, q.slug, v.kind)
+	items, err := postgres.CoverageCandidates(q.ctx, q.tx, q.slug, v.Kind)
 	if err != nil {
 		return "", err
 	}
@@ -40,7 +42,7 @@ func (q *request) coverageMatch(v coverageTarget) (string, error) {
 		if m.Target == nil {
 			continue
 		}
-		if !v.matches(m.Type, *m.Target) {
+		if !v.Matches(m.Type, *m.Target) {
 			continue
 		}
 		if id != "" || m.Paused || m.Published || m.Visibility != "private" {
@@ -57,21 +59,21 @@ func (q *request) coverageMatch(v coverageTarget) (string, error) {
 // A new check is due immediately. Reusing a monitor never changes its schedule,
 // publication state or any notification settings.
 func (q *request) applyCoverage(server, name, target string, expected *string, createOnly bool) (object, error) {
-	v, err := parseCoverageTarget(target)
-	if err != nil {
-		return nil, err
+	v, valid := endpoint.Parse(target)
+	if !valid {
+		return nil, invalidTarget
 	}
 	var current, hint string
 	var reported bool
-	if err = q.row("SELECT name,jsonb_array_length(history)>0,"+postgres.CurrentReportIP+" FROM overline.servers WHERE workspace=$1 AND id=$2 FOR SHARE", server).Scan(&current, &reported, &hint); err != nil {
+	if err := q.row("SELECT name,jsonb_array_length(history)>0,"+postgres.CurrentReportIP+" FROM overline.servers WHERE workspace=$1 AND id=$2 FOR SHARE", server).Scan(&current, &reported, &hint); err != nil {
 		return nil, err
 	}
 	if current != name || !reported {
 		return nil, &Error{409, "Verify the server name and wait for its first report."}
 	}
 	if q.values["useReportIP"] == true && createOnly {
-		raw := v.target
-		if v.kind == "tcp" {
+		raw := v.Address
+		if v.Kind == "tcp" {
 			raw = "tcp://" + raw
 		}
 		u, e := url.Parse(raw)
@@ -94,14 +96,12 @@ func (q *request) applyCoverage(server, name, target string, expected *string, c
 		// Dashboard setup uses the locked server name. Combined enrollment
 		// retains its approved endpoint label.
 		if expected == nil {
-			v.name = current
+			v.Name = current
 		}
-		q.values = object{"type": v.kind, "name": v.name, "target": v.target}
-		r, err := q.createMonitor()
+		id, err = q.createCoverageMonitor(v, 0)
 		if err != nil {
 			return nil, err
 		}
-		id = r.body.(object)["id"].(string)
 	}
 	outcome := "reuse"
 	if created {
@@ -111,6 +111,19 @@ func (q *request) applyCoverage(server, name, target string, expected *string, c
 		return nil, err
 	}
 	return object{"state": "linked", "created": created, "monitorId": id}, nil
+}
+
+func (q *request) createCoverageMonitor(v endpoint.Target, interval int) (string, error) {
+	q.values = object{"type": v.Kind, "name": v.Name, "target": v.Address}
+	// Server enrollment uses the workspace default. GitHub setup promises a specific interval.
+	if interval > 0 {
+		q.values["intervalSeconds"] = interval
+	}
+	r, err := q.createMonitor()
+	if err != nil {
+		return "", err
+	}
+	return r.body.(object)["id"].(string), nil
 }
 
 func (q *request) addCoverage() (result, error) {

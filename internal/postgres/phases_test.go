@@ -2,31 +2,13 @@ package postgres
 
 import (
 	"context"
-	"net/url"
-	"os"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/shady-labs/cockblock-api/internal/monitorapi"
 )
 
 func TestCheckPhasesHistory(t *testing.T) {
-	connection := os.Getenv("OVERLINE_GO_TEST_DATABASE_URL")
-	if connection == "" {
-		t.Skip("set OVERLINE_GO_TEST_DATABASE_URL to a disposable local migrated database")
-	}
-	location, err := url.Parse(connection)
-	if err != nil || (location.Hostname() != "127.0.0.1" && location.Hostname() != "localhost" && location.Hostname() != "::1") || !strings.HasPrefix(location.Path, "/cockblock_go_test") {
-		t.Fatal("expected a disposable loopback database")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	store, err := Open(ctx, connection, os.Getenv("OVERLINE_DATABASE_CA"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	ctx, store := openTestStore(t)
 	exec := func(query string, args ...any) {
 		t.Helper()
 		if _, err := store.pool.Exec(ctx, query, args...); err != nil {
@@ -56,7 +38,7 @@ func TestCheckPhasesHistory(t *testing.T) {
 	if _, err := store.pool.Exec(ctx, `INSERT INTO overline.checks(workspace,monitor,time,state,detail,dns_ms) VALUES ('phases-fixture','mon',3,'down','x',-1)`); err == nil {
 		t.Fatal("negative phase accepted")
 	}
-	err = ScopedMonitorReads(store.pool, "phases-fixture")(ctx, func(r monitorapi.WorkspaceReader) error {
+	err := ScopedMonitorReads(store.pool, "phases-fixture")(ctx, func(r monitorapi.WorkspaceReader) error {
 		checks, err := r.History(ctx, "mon", 10, 10)
 		if err != nil {
 			return err

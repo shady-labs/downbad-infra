@@ -36,7 +36,7 @@ The CLI command remains `downbad`. The MCP server keeps its `down-bad` identifie
 
 Use [pninefive.xyz](https://pninefive.xyz) for new API, MCP and email links. Accept that exact related origin for the existing hosted passkey RP. Existing CLI logins stay bound to their original destination. The [pilot status page](https://pninefive.xyz/status/pilot) and badges display pninefive for the original pilot labels while preserving stored monitor names and incident history.
 
-[Current priorities and pending decisions](HANDOFF.md#current-priorities-and-pending-decisions) · [Live delivery board](https://github.com/orgs/shady-labs/projects/1/views/2) · [Roadmap](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md)
+[Current priorities and pending decisions](HANDOFF.md#current-priorities-and-pending-decisions) · [Live delivery board](https://github.com/orgs/shady-labs/projects/1/views/2) · [Roadmap](https://github.com/shady-labs/downbad-interface/blob/master/ai/roadmap.md)
 
 ## Admin reports
 
@@ -153,9 +153,22 @@ Ask your agent for the sprint goal and epic summaries. Ask for a breakdown of an
 
 Choose an epic for a coordinated release or pick an unblocked child issue to contribute independently. Follow the [sprint delivery procedure](AGENTS.md#sprint-delivery) and link your PR to the relevant issues across repositories.
 
-## Continuous integration
+## Testing
 
-[GitHub Actions](.github/workflows/ci.yml) runs on every pull request, pushes to master and manual runs. Go verifies modules and runs vet, the race suite against disposable TLS PostgreSQL, a separate worker cycle, preview compilation and six CLI cross-builds. Run `bash scripts/test-postgres.sh` with Docker and OpenSSL 3 from the repo root to reproduce the database checks. The fixture binds to loopback, applies the 001–008 baseline, then exercises the migration ledger and runtime grants. Vercel alone runs live migration checks and deployment.
+### Fast checks
+
+Use Go 1.27.5 from the API root. Run `go test -count=1 -v ./internal/features/endpoint` for endpoint review. Look for TestReviewedTarget. For an exact test, use the Docker runner below. It fails on a missing or skipped selection. Plain Go can exit successfully when nothing matched.
+
+### Full checks
+
+Use Docker, OpenSSL 3 and jq. [Run the complete verification path](docs/go-migration.md#verification) before merging. For example, check one hosted dashboard journey or the full database suite with these commands.
+
+```sh
+bash scripts/test-postgres.sh ./internal/service TestDeveloperLifecycle/hosted/agent_updates
+bash scripts/test-postgres.sh
+```
+
+The [CI workflow](.github/workflows/ci.yml) also checks deployment filtering, preview compilation, all six CLI builds and installers. Windows runs the PowerShell exercise. [Feature contracts](ai/README.md) cover manual checks, releases and cross-repo ownership.
 
 ## Sprint 4 · Developer access
 
@@ -180,7 +193,7 @@ Migration 009 records numeric history as agents report. Keep the latest 60 inven
 
 **Public radar** uses GET /v1/radar. It returns the latest 24 observations, check-based uptime over 1, 7, 30 and 90 days and up to 12 automatic outage intervals per selected pilot monitor. Missing history stays empty. The response includes `serverTime` and each monitor’s `nextDue` in Unix milliseconds. The feed caches readings for eight seconds per warm instance. The server clock advances on every request. A due time is a scheduling target, never proof of a new reading. Only the exact pilot entries in `internal/postgres/radar.go` are shared. Protect private checks by keeping them off this list.
 
-The opt-in synthetic baseline in `internal/service/radar_benchmark_test.go` measures encoding, serial loopback HTTP and refresh work without a database. Run `RADAR_HTTP_SAMPLE=1 go test ./internal/service -run '^TestRadarHTTPBaseline$' -count=1 -v` for three bounded HTTP samples, or `go test ./internal/service -run '^$' -bench '^BenchmarkRadar(Encoder|Mixed)$' -benchmem -benchtime=1s -count=3` for allocations and handler work. Its clock-controlled reference is frozen at `ac3781e`; check it against the runtime handler before future comparisons. The 143,129-byte full fixture matches the historical monitor and bucket counts, not the original fixture bytes. A serialized-cache experiment improved warm responses but failed a refresh guardrail; no runtime optimization is retained. See [the local experiment evidence](HANDOFF.md#radar-synthetic-baseline--26-dec-2026). This is a narrow contribution to #69, not completion of it or removal of #73's dependency.
+The opt-in synthetic baseline in `internal/service/radar_benchmark_test.go` measures encoding, serial loopback HTTP and refresh work without a database. Run `RADAR_HTTP_SAMPLE=1 go test ./internal/service -run '^TestRadarHTTPBaseline$' -count=1 -v` for three bounded HTTP samples, or `go test ./internal/service -run '^$' -bench '^BenchmarkRadar(Encoder|Mixed)$' -benchmem -benchtime=1s -count=3` for allocations and handler work. Its clock-controlled reference is frozen at `ac3781e`; check it against the runtime handler before future comparisons. The 143,129-byte full fixture matches the historical monitor and bucket counts, not the original fixture bytes. A serialized-cache experiment improved warm responses but failed a refresh guardrail; no runtime optimization is retained. See [the local experiment evidence](https://github.com/shady-labs/downbad-infra/blob/8a8d616e0052d8539c06c26e8d0cd710fb6db43d/HANDOFF.md#radar-synthetic-baseline--26-dec-2026). This is a narrow contribution to #69, not completion of it or removal of #73's dependency.
 
 HTTP and TCP probes keep their scheduled cadence across probe latency. The worker picks the first future slot and skips missed slots. The existing 30-second cron and available worker capacity determine when due probes actually run. Heartbeats retain their own deadlines.
 
@@ -210,7 +223,7 @@ bash scripts/local-postgres.sh
 
 The launcher creates a private temporary cluster on `127.0.0.1:55438`, enables verified TLS, applies the baseline and release ledger migrations, and starts the API and worker at [localhost:4388](http://localhost:4388/health). It uses the existing migration test fixture and requires the Go module dependencies. It never connects to an existing database or installs a scheduler. Hosted database settings, email provider credentials, remote probe settings and Vercel flags are omitted from the child environment.
 
-Start the [web repository](https://github.com/shady-labs/downbad-interface) separately with Node 24: `npm ci --ignore-scripts`, `npm run build`, then `node src/index.mjs`. Open [localhost:3000/app](http://localhost:3000/app) and create a local passkey account, or explore [the synthetic demo](http://localhost:3000/demo). Local accounts are separate from production. Email delivery is disabled. Ctrl-C stops the API and deletes this disposable database, including its accounts and monitoring history.
+Start the [web repository](https://github.com/shady-labs/downbad-interface) separately with Node 24: `npm ci --ignore-scripts`, `npm run build`, then `npm start`. Open [localhost:3000/app](http://localhost:3000/app) and create a local passkey account, or explore [the synthetic demo](http://localhost:3000/demo). Local accounts are separate from production. Email delivery is disabled. Ctrl-C stops the API and deletes this disposable database, including its accounts and monitoring history.
 
 Override `DOWNBAD_LOCAL_DB_PORT` or `DOWNBAD_LOCAL_API_PORT` if a port is occupied. When changing the API port, set the web server's `OVERLINE_API_ORIGIN` accordingly. Put the intended PostgreSQL version's binaries first on PATH if several versions are installed. To run checks instead of the server on another fresh cluster:
 
@@ -235,6 +248,8 @@ Each command prints a workspace key once. Store it privately and send it as a be
 Alternatively, run **docker compose up --build** with a database reachable from the container. Compose runs the API and worker in a single unprivileged container on 127.0.0.1:4388. Only use a dedicated database without Cron. The web client runs separately.
 
 ## Repository structure
+
+`internal/features/endpoint` parses reviewed uptime targets. `internal/features/deployment` verifies provider events. Workspace decisions, transactions and creation defaults stay in `internal/features`.
 
 ~~~text
 .

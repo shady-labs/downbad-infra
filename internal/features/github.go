@@ -2,17 +2,19 @@ package features
 
 import (
 	"context"
-	"github.com/jackc/pgx/v5"
-	"github.com/shady-labs/cockblock-api/internal/regional"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/shady-labs/cockblock-api/internal/features/endpoint"
+	"github.com/shady-labs/cockblock-api/internal/regional"
 )
 
 // GitHubCoverage uses the same canonical match, capacity lock and private monitor
 // constructor as server enrollment. Reuse never resets history or scheduling.
 func GitHubCoverage(ctx context.Context, tx pgx.Tx, slug, target string, create bool) (id, region string, interval, alerts int, err error) {
 	q := request{ctx: ctx, tx: tx, slug: slug}
-	v, e := parseCoverageTarget(target)
-	if e != nil || v.kind != "http" || !strings.HasPrefix(target, "https://") {
+	v, valid := endpoint.Parse(target)
+	if !valid || v.Kind != "http" || !strings.HasPrefix(target, "https://") {
 		err = invalidTarget
 		return
 	}
@@ -32,16 +34,6 @@ func GitHubCoverage(ctx context.Context, tx pgx.Tx, slug, target string, create 
 	if err != nil || !create || id != "" {
 		return
 	}
-	name := v.name
-	if len(name) > 80 {
-		name = name[:80]
-	}
-	q.values = object{"type": "http", "target": v.target, "name": name, "intervalSeconds": 120}
-	r, e := q.createMonitor()
-	if e != nil {
-		err = e
-		return
-	}
-	id = r.body.(object)["id"].(string)
+	id, err = q.createCoverageMonitor(v, interval)
 	return
 }

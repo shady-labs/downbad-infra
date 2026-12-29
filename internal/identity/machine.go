@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/shady-labs/cockblock-api/internal/features"
+	"github.com/shady-labs/cockblock-api/internal/features/endpoint"
 )
 
 func validDesktop(port *int, challenge string) bool {
@@ -137,7 +138,7 @@ func (h *handler) machineProgress(ctx context.Context, id, slug, user string, no
 		switch {
 		case failure != "":
 			coverage = object{"state": "failed", "error": failure}
-		case monitor != "" && (status == "" || !features.SameCoverageTarget(target, kind, current)):
+		case monitor != "" && (status == "" || !endpoint.SameTarget(target, kind, current)):
 			coverage = object{"state": "failed", "error": "Link unavailable. Review the current monitor and server."}
 		case monitor != "":
 			coverage = object{"state": "linked", "monitorId": monitor, "created": created, "status": status}
