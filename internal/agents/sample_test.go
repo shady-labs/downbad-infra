@@ -48,3 +48,31 @@ func TestServerStates(t *testing.T) {
 		}
 	}
 }
+
+func TestInterfaceSlots(t *testing.T) {
+	const fields = `{"kernel":"fixture","arch":"amd64","cores":1,"uptime":1,"cpu":2,"memory":1,"memoryUsed":1,"disk":1,"diskUsed":1,"rx":2,"tx":3,"interfaces":`
+	for _, tc := range []struct {
+		raw   string
+		valid bool
+	}{
+		{`[{"slot":1,"state":"ok","rxBps":0,"txBps":12,"capacityBps":10},{"slot":8,"state":"reset"},{"slot":2,"state":"missing"},{"slot":3,"state":"warming"},{"slot":4,"state":"unavailable"}]`, true},
+		{`[{"slot":1,"state":"ok","rxBps":0,"txBps":0}]`, true},
+		{`null`, false}, {`[]`, false}, {`[null,null,null,null,null,null,null,null,null]`, false},
+		{`[{"slot":1,"state":"warming","private-value":"secret"}]`, false},
+		{`[{"slot":1,"state":"bad"}]`, false}, {`[{"slot":9,"state":"missing"}]`, false},
+		{`[{"slot":1,"state":"missing"},{"slot":1,"state":"missing"}]`, false},
+		{`[{"slot":1,"state":"ok","rxBps":1}]`, false},
+		{`[{"slot":1,"state":"ok","rxBps":1000000000000001,"txBps":0}]`, false},
+		{`[{"slot":1,"state":"reset","rxBps":0}]`, false},
+		{`[{"slot":1,"state":"warming","capacityBps":0}]`, false},
+	} {
+		var b object
+		if err := json.Unmarshal([]byte(fields+tc.raw+"}"), &b); err != nil {
+			t.Fatal(err)
+		}
+		got, err := sample(b)
+		if (err == nil) != tc.valid || (tc.valid && (got["interfaces"] == nil || got["rx"] != int64(2))) {
+			t.Errorf("%s: %v", tc.raw, err)
+		}
+	}
+}
