@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in GitHub App authorization, service discovery, reviewed Next.js PRs and deployment checks. Record the first monitor reading separately from setup.
+
 - Pin the signed v1.6.0 agent manifest and Linux installer. Existing hosts keep their update policy.
 
 - Accept opt-in interface rates and capacity on the latest host sample. Hide slots from bearer clients and keep historical totals unchanged.

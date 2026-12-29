@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"hash"
 	"io"
 	"net/http"
 	"os"
@@ -26,6 +27,20 @@ type release struct {
 }
 
 var providerID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,100}$")
+
+// VerifyGitHubSignature checks only the signature over the exact request
+// bytes. Each webhook must select its own secret and authorize its own scope.
+func VerifyGitHubSignature(h http.Header, data []byte, secret string) bool {
+	return len(secret) >= 16 && verifyProviderMAC(h, data, secret, "X-Hub-Signature-256", "sha256=", sha256.New)
+}
+
+func verifyProviderMAC(h http.Header, data []byte, secret, name, prefix string, digest func() hash.Hash) bool {
+	raw, ok := strings.CutPrefix(h.Get(name), prefix)
+	sig, err := hex.DecodeString(raw)
+	mac := hmac.New(digest, []byte(secret))
+	mac.Write(data)
+	return ok && err == nil && len(h.Values(name)) == 1 && hmac.Equal(mac.Sum(nil), sig)
+}
 
 func verifyRelease(provider string, h http.Header, data []byte, bindings []deploymentBinding, now time.Time) (string, release, int) {
 	var account, project string
@@ -92,15 +107,8 @@ func verifyRelease(provider string, h http.Header, data []byte, bindings []deplo
 		if slug != "" || b.Workspace == "" || len(b.Secret) < 16 {
 			return bad(403)
 		}
-		name, prefix, hash := "X-Hub-Signature-256", "sha256=", sha256.New
-		if provider == "vercel" {
-			name, prefix, hash = "X-Vercel-Signature", "", sha1.New
-		}
-		raw, ok := strings.CutPrefix(h.Get(name), prefix)
-		sig, err := hex.DecodeString(raw)
-		mac := hmac.New(hash, []byte(b.Secret))
-		mac.Write(data)
-		if !ok || err != nil || len(h.Values(name)) != 1 || !hmac.Equal(mac.Sum(nil), sig) {
+		if provider == "github" && !VerifyGitHubSignature(h, data, b.Secret) ||
+			provider == "vercel" && !verifyProviderMAC(h, data, b.Secret, "X-Vercel-Signature", "", sha1.New) {
 			return bad(403)
 		}
 		slug = b.Workspace

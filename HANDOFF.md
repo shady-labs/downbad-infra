@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## GitHub import pilot · 29 Dec 2026 UTC
+
+[GitHub import #122](https://github.com/shady-labs/downbad-interface/issues/122) · Deploy the compatible API first. Migration 033 stores encrypted user grants, expiring challenges, job snapshots, delivery fingerprints and audit outcomes. The scheduler reconciles one due job after regular checks. A signed delivery can wake a job, never approve it. The [operator guide](docs/github-import.md) covers credentials, quota measurements, rollback and disconnect. The local fixtures exercise scoped GitHub calls, concurrent PR recovery, failed deployments, duplicate deliveries, revocation and monitor history.
+
+The release owner should record hosted checks and deployment on #122. The pilot operator must confirm the private app, selected disposable repository, workspace allowlist and one real deployed reading before wider access. Keep existing URL and host flows. No agent or CLI release.
+
 ## Agent installer promotion · 29 Dec 2026 UTC
 
 The receiver from [#177](https://github.com/shady-labs/downbad-infra/pull/177) precedes this pin. Verified the tag, nine digests, signed manifest, installer and six binaries for [v1.6.0](https://github.com/shady-labs/downbad-agent/releases/tag/v1.6.0). Release owner verifies the hosted installer hash, API revision and fresh worker after deployment. Restore the previous pin separately from installed-host recovery. Keep the CLI at v1.1.5. See the PR for final evidence.
