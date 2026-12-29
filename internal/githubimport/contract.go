@@ -11,6 +11,7 @@ type Account struct {
 	Login        string `json:"login"`
 }
 type Repo struct {
+	homepage     string // Selected repository only. Never serialize raw GitHub metadata.
 	ID           int64  `json:"id"`
 	Installation int64  `json:"installation"`
 	Name         string `json:"name"` // owner/name

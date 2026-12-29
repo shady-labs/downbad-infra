@@ -182,6 +182,7 @@ type installation struct {
 	Permissions map[string]string
 }
 type repository struct {
+	Homepage                    string
 	ID                          int64
 	Name                        string `json:"full_name"`
 	Private, Archived, Disabled bool
@@ -315,6 +316,7 @@ func (g *github) list(ctx context.Context, c Credentials, installationID, id int
 				if !ok {
 					return nil, ErrAccess
 				}
+				repo.homepage = current.Homepage
 				return []Repo{repo}, nil
 			}
 			rows = append(rows, repo)

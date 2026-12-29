@@ -1,5 +1,9 @@
 # pninefive API handoff
 
+## Production URL discovery · 29 Dec 2026 UTC
+
+[Interface #122](https://github.com/shady-labs/downbad-interface/issues/122) · Ship API before web. The [import guide](docs/github-import.md#production-url-suggestions) describes optional per-service suggestions and compatibility. No migration, new secrets, provider settings or agent release. Keep review and activation independent. The [fixture](https://github.com/shady-labs/pninefive-import-fixture) has a homepage and no deployment record at the tested SHA. The disposable database rehearsal used simulated authorization and PR state, matched the deployed route and test, then recorded a real worker HTTP 200. Retest manual fallback and service isolation when changing discovery.
+
 ## Public GitHub import · 29 Dec 2026 UTC
 
 [Interface #122](https://github.com/shady-labs/downbad-interface/issues/122) · [GitHub App](https://github.com/apps/pninefive-monitoring) is publicly listed. Existing installation scope stays selected. Each member authorizes their own GitHub account and approves a production target and any diff. Earlier pilot limits below are historical.

@@ -141,7 +141,7 @@ func TestProviderOAuthAndPicker(t *testing.T) {
 				fmt.Fprint(w, `{"total_count":101,"repositories":[{"id":8,"full_name":"octo/one"},{"id":17,"full_name":"octo/site"},{"id":88,"full_name":"other/transfer"}]}`)
 			}
 		case testRepoPath:
-			fmt.Fprintf(w, `{"id":%d,"full_name":"octo/site","permissions":{"push":%t},"default_branch":"main"}`, currentID, push)
+			fmt.Fprintf(w, `{"id":%d,"full_name":"octo/site","homepage":"https://site.example.org","permissions":{"push":%t},"default_branch":"main"}`, currentID, push)
 		default:
 			t.Fatal("unexpected picker path")
 		}
@@ -170,7 +170,12 @@ func TestProviderOAuthAndPicker(t *testing.T) {
 	if err != nil || len(rows) != 2 || rows[1].Name != "octo/site" {
 		t.Fatal("picker", err)
 	}
-	if r, err := g.Repository(ctx, c, 4, 17); err != nil || r != sampleRepo() {
+	want := sampleRepo()
+	want.homepage = "https://site.example.org"
+	if raw, err := json.Marshal(want); err != nil || strings.Contains(string(raw), "site.example.org") {
+		t.Fatal("exposed repository metadata")
+	}
+	if r, err := g.Repository(ctx, c, 4, 17); err != nil || r != want {
 		t.Fatal("selected", err)
 	}
 	push = false
