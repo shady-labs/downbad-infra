@@ -1,5 +1,11 @@
 # pninefive API handoff
 
+## Verified installers · 29 Dec 2026 UTC
+
+[API #185](https://github.com/shady-labs/downbad-infra/pull/185) reached production with the API and worker online. All ten radar entries returned regions. The full pilot history includes three start times and one external reference. The UI depends on the versioned alert edits and migration 037. Leave 037 applied on rollback.
+
+[Agent v1.6.1](https://github.com/shady-labs/downbad-agent/releases/tag/v1.6.1) and [CLI v1.1.6](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.6) are published. The agent signature, CLI workflow provenance and checksums were verified against their source commits. The CLI passed a disposable Mac onboarding test. Hosted clean-install, upgrade and reinstall checks on all three platforms must pass before promotion. Confirm /install.sh and both /cli installers after deployment, then release the interface. To revert, restore the previous verified installer pins as a set. Keep credentials and update policies intact.
+
 ## Alert edits and public context · 29 Dec 2026 UTC
 
 Apply migration 037 before the API, then deploy the interface. [Alert edits](docs/reliability.md#editing-alerts) preserve delivery history and paused state. Keep opt-outs in force. Check a paused edit, stale tab and a recipient change on a disposable workspace. Server notification content was tested with fixtures only. Radar exposes the probe region. Public status adds monitor start dates and marks only the pilot’s exact GitHub Homepage check external.

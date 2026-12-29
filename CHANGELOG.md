@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The verified installers now offer agent v1.6.1 and CLI v1.1.6. Existing command names, host identity and saved sessions stay the same.
+
 - Edit a dashboard alert in place without changing its enabled state. Keep past deliveries when changing recipients and reject stale edits. Server emails include relevant measurements when fresh.
 - Show radar probe regions and public monitor start dates. Flag the pilot’s GitHub Homepage check as external.
 - Clarify local logout and remote revocation under Integrations → Connections in CLI help.
