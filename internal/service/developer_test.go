@@ -24,36 +24,45 @@ import (
 
 func TestDeveloperPermissions(t *testing.T) {
 	for operation, want := range map[string]string{
-		"GET /v1/observations":       "observations:read",
-		"POST /v1/observations":      "observations:write",
-		"PATCH /v1/observations":     "",
-		"GET /v1/observations/other": "",
-		"GET /v1/findings":           "findings:read",
+		"GET /v1/baselines":                                       "findings:read",
+		"POST /v1/baselines":                                      "",
+		"GET /v1/baselines/other":                                 "",
+		"GET /v1/security-notifications":                          "",
+		"POST /v1/security-notifications":                         "",
+		"POST /v1/observations/website":                           "observations:write",
+		"GET /v1/observations/website":                            "observations:read",
+		"POST /v1/observations/website/":                          "",
+		"PATCH /v1/observations/website":                          "",
+		"GET /v1/observations":                                    "observations:read",
+		"POST /v1/observations":                                   "observations:write",
+		"PATCH /v1/observations":                                  "",
+		"GET /v1/observations/other":                              "",
+		"GET /v1/findings":                                        "findings:read",
 		"PATCH /v1/findings/4f8c81ef-5c99-4ebc-9097-c9793292041b": "findings:write",
-		"PATCH /v1/findings":              "",
-		"GET /v1/findings/other":          "",
-		"GET /v1/workspace":               "workspace",
-		"GET /v1/assets":                  "assets:read",
-		"POST /v1/assets":                 "assets:write",
-		"PATCH /v1/assets":                "",
-		"GET /v1/assets/other":            "",
-		"GET /v1/servers/a/history":       "servers:read",
-		"POST /v1/servers":                "",
-		"POST /v1/agent/claim":            "",
-		"GET /v1/incidents":               "incidents:read",
-		"POST /v1/incidents/x/updates":    "incidents:write",
-		"GET /v1/status-page/components":  "status:read",
-		"PATCH /v1/status-page":           "status:write",
-		"POST /v1/deployments":            "deployments:write",
-		"GET /v1/deliveries":              "alerts:read",
-		"POST /v1/webhooks":               "alerts:write",
-		"GET /v1/monitors/a/analytics":    "monitors:read",
-		"DELETE /v1/monitors/a":           "",
-		"POST /v1/monitors/a/check":       "monitors:write",
-		"POST /v1/developers":             "",
-		"GET /v1/monitors/../servers":     "",
-		"GET /v1/monitors%2F..%2Fservers": "",
-		"GET /admin/overview":             "",
+		"PATCH /v1/findings":                                      "",
+		"GET /v1/findings/other":                                  "",
+		"GET /v1/workspace":                                       "workspace",
+		"GET /v1/assets":                                          "assets:read",
+		"POST /v1/assets":                                         "assets:write",
+		"PATCH /v1/assets":                                        "",
+		"GET /v1/assets/other":                                    "",
+		"GET /v1/servers/a/history":                               "servers:read",
+		"POST /v1/servers":                                        "",
+		"POST /v1/agent/claim":                                    "",
+		"GET /v1/incidents":                                       "incidents:read",
+		"POST /v1/incidents/x/updates":                            "incidents:write",
+		"GET /v1/status-page/components":                          "status:read",
+		"PATCH /v1/status-page":                                   "status:write",
+		"POST /v1/deployments":                                    "deployments:write",
+		"GET /v1/deliveries":                                      "alerts:read",
+		"POST /v1/webhooks":                                       "alerts:write",
+		"GET /v1/monitors/a/analytics":                            "monitors:read",
+		"DELETE /v1/monitors/a":                                   "",
+		"POST /v1/monitors/a/check":                               "monitors:write",
+		"POST /v1/developers":                                     "",
+		"GET /v1/monitors/../servers":                             "",
+		"GET /v1/monitors%2F..%2Fservers":                         "",
+		"GET /admin/overview":                                     "",
 	} {
 		method, path, _ := strings.Cut(operation, " ")
 		if got := developerPermission(method, path); got != want {
@@ -282,6 +291,10 @@ func developerLifecycle(t *testing.T, configured, browser, cookie string) {
 	}
 	checkAssets(t, request, exec, owner, other, first, second, legacy, key, visit, cli, server.URL)
 	checkFindings(t, request, exec, other, owner, second, first, visit, legacy, cli, server.URL)
+	checkWebsite(t, request, owner, other, first, second)
+	checkBaselines(t, request, exec, other, owner, second, first, visit, legacy)
+	checkSecurityNotifications(t, request, exec, other, owner, second, first, visit, legacy)
+	checkSecurityJourney(t, request, exec, other, second, cli, server.URL)
 	var queued int
 	if err := admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM overline.outbox WHERE workspace=$1)
         + (SELECT count(*) FROM overline.email_outbox WHERE workspace=$1)`, owner).Scan(&queued); err != nil || queued != 0 {

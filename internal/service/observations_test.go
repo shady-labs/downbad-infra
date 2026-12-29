@@ -55,7 +55,7 @@ func checkObservations(t *testing.T, request assistantRequest, owner, other, fir
 	now := time.Now().UnixMilli()
 	ref := uuid.NewString()
 	event := func(id string, observed, expiry int64) string {
-		return fmt.Sprintf(`{"version":1,"eventId":%q,"assetId":%q,"rule":"access","ruleVersion":"v2","observedAt":%d,"outcome":"fail","evidenceRef":%q,"expiresAt":%d}`, id, asset, observed, ref, expiry)
+		return fmt.Sprintf(`{"version":1,"eventId":%q,"assetId":%q,"rule":"access","ruleVersion":"v2","observedAt":%d,"outcome":"fail","setting":"authentication.password","evidenceRef":%q,"expiresAt":%d}`, id, asset, observed, ref, expiry)
 	}
 	active := event("current", now-4000, now+60000)
 	request("POST", path, "", w.Token, strings.Replace(active, asset, stage, 1), "", 403)
@@ -123,9 +123,9 @@ func checkObservations(t *testing.T, request assistantRequest, owner, other, fir
 	request("POST", path, "", w.Token, event("old", now-5000, now-4500), "", 201)
 	state("fresh")
 	type item struct {
-		ID, EventID, RuleVersion, State, Outcome, GapReason string
-		ObservedAt, ReceivedAt                              int64
-		EvidenceRef                                         *string
+		ID, EventID, RuleVersion, State, Outcome, GapReason, Setting string
+		ObservedAt, ReceivedAt                                       int64
+		EvidenceRef                                                  *string
 	}
 	var page struct {
 		Asset struct{ Source, SourceID, Environment string }
@@ -140,7 +140,7 @@ func checkObservations(t *testing.T, request assistantRequest, owner, other, fir
 	}
 	list(2)
 	current := page.Items[0]
-	if current.ID != initial.ID || current.ObservedAt != now-4000 || current.ReceivedAt != initial.ReceivedAt || current.RuleVersion != "v2" || current.Outcome != "fail" || current.EvidenceRef == nil || *current.EvidenceRef != ref || page.Items[1].EvidenceRef != nil || page.Items[1].State != "expired" {
+	if current.ID != initial.ID || current.ObservedAt != now-4000 || current.ReceivedAt != initial.ReceivedAt || current.RuleVersion != "v2" || current.Outcome != "fail" || current.Setting != "authentication.password" || page.Items[1].Setting != "" || current.EvidenceRef == nil || *current.EvidenceRef != ref || page.Items[1].EvidenceRef != nil || page.Items[1].State != "expired" {
 		t.Fatal("lost provenance or exposed expired evidence")
 	}
 	request("POST", path, "", w.Token, event("expired", now-3000, now-2500), "", 201)

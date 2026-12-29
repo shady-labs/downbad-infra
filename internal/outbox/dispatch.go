@@ -17,6 +17,8 @@ type Delivery struct {
 	Payload  string
 	Lease    string
 	Attempts int
+	// Optional for revocable destinations. Never hold a transaction over a send.
+	CanSend func(context.Context) (bool, error)
 }
 
 type Completion struct {
@@ -60,6 +62,16 @@ func (d Dispatcher) Run(ctx context.Context, workspace string) error {
 			if ctx.Err() != nil {
 				failures <- ctx.Err()
 				return
+			}
+			if delivery.CanSend != nil {
+				allowed, err := delivery.CanSend(ctx)
+				if err != nil {
+					failures <- err
+					return
+				}
+				if !allowed {
+					return
+				}
 			}
 			result := d.Send(ctx, delivery)
 			_, err := d.Queue.FinishDelivery(ctx, workspace, delivery, completion(delivery, result, d.Now()))

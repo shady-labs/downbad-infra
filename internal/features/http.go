@@ -136,12 +136,23 @@ func (q *request) serve(w http.ResponseWriter, pool *pgxpool.Pool, resource, act
 			if actor == "" {
 				return missing
 			}
-			response, err = q.findings(actor)
+			switch q.path {
+			case "/baselines":
+				response, err = q.baselines(actor)
+			case "/security-notifications":
+				response, err = q.securityNotifications(actor)
+			default:
+				response, err = q.findings(actor)
+			}
 		case "observations":
 			if actor == "" {
 				return missing
 			}
-			response, err = q.observations(actor)
+			if q.path == "/v1/observations/website" {
+				response, err = q.website(actor)
+			} else {
+				response, err = q.observations(actor)
+			}
 		case "assets":
 			response, err = q.assets()
 		case "email-alerts":

@@ -14,7 +14,7 @@ type observation struct {
 	Version                                      int
 	AssetID, EventID, Rule, RuleVersion, Outcome string
 	ObservedAt                                   int64
-	GapReason, EvidenceRef                       string
+	GapReason, EvidenceRef, Setting              string
 	ExpiresAt                                    int64
 }
 
@@ -25,7 +25,7 @@ func observationUUID(s string) bool {
 
 func parseObservation(values object, now int64) (observation, error) {
 	var e observation
-	if !inventoryFields(values, "version", "assetId", "eventId", "rule", "ruleVersion", "observedAt", "outcome", "gapReason", "evidenceRef", "expiresAt") {
+	if !inventoryFields(values, "version", "assetId", "eventId", "rule", "ruleVersion", "observedAt", "outcome", "gapReason", "evidenceRef", "expiresAt", "setting") {
 		return e, bad("Send only observation metadata.")
 	}
 	v := input{values: values}
@@ -43,6 +43,12 @@ func parseObservation(values object, now int64) (observation, error) {
 		return e, bad("Supply the asset UUID, event ID, rule, rule version and source timestamp.")
 	}
 	e.ObservedAt = *observed
+	if raw, present := values["setting"]; present {
+		e.Setting, _ = raw.(string)
+		if e.Outcome == "gap" || !validSetting(e.Setting) {
+			return e, bad("Supply a supported setting only for a check result.")
+		}
+	}
 	if e.Outcome == "gap" {
 		_, ref := values["evidenceRef"]
 		_, expiry := values["expiresAt"]
@@ -104,10 +110,10 @@ func (q *request) observations(keyID string) (result, error) {
 	var prior observation
 	var received int64
 	err = q.row(`SELECT id,received_at,version,asset_id,event_id,rule,rule_version,observed_at,outcome,
-        coalesce(gap_reason,''),coalesce(evidence_ref::text,''),coalesce(expires_at,0)
+        coalesce(gap_reason,''),coalesce(evidence_ref::text,''),coalesce(expires_at,0),coalesce(setting,'')
         FROM overline.security_observations WHERE workspace=$1 AND asset_id=$2 AND event_id=$3`, e.AssetID, e.EventID).
 		Scan(&id, &received, &prior.Version, &prior.AssetID, &prior.EventID, &prior.Rule, &prior.RuleVersion,
-			&prior.ObservedAt, &prior.Outcome, &prior.GapReason, &prior.EvidenceRef, &prior.ExpiresAt)
+			&prior.ObservedAt, &prior.Outcome, &prior.GapReason, &prior.EvidenceRef, &prior.ExpiresAt, &prior.Setting)
 	if err == nil {
 		if prior != e {
 			return result{}, &Error{409, "The event ID already identifies another observation."}
@@ -123,9 +129,9 @@ func (q *request) observations(keyID string) (result, error) {
 		}
 		id = uuid()
 		err = q.exec(`INSERT INTO overline.security_observations
-            (workspace,id,asset_id,writer_id,version,event_id,rule,rule_version,observed_at,received_at,outcome,gap_reason,evidence_ref,expires_at)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,nullif($12,''),nullif($13,'')::uuid,nullif($14::bigint,0))`,
-			id, e.AssetID, keyID, e.Version, e.EventID, e.Rule, e.RuleVersion, e.ObservedAt, now, e.Outcome, e.GapReason, e.EvidenceRef, e.ExpiresAt)
+            (workspace,id,asset_id,writer_id,version,event_id,rule,rule_version,observed_at,received_at,outcome,gap_reason,evidence_ref,expires_at,setting)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,nullif($12,''),nullif($13,'')::uuid,nullif($14::bigint,0),nullif($15,''))`,
+			id, e.AssetID, keyID, e.Version, e.EventID, e.Rule, e.RuleVersion, e.ObservedAt, now, e.Outcome, e.GapReason, e.EvidenceRef, e.ExpiresAt, e.Setting)
 		if err != nil {
 			return result{}, err
 		}
@@ -214,7 +220,7 @@ func (q *request) observationHistory(asset string, now int64) (result, error) {
 	}
 	items, err := q.all(`SELECT id,asset_id AS "assetId",version,event_id AS "eventId",rule,rule_version AS "ruleVersion",
         observed_at AS "observedAt",received_at AS "receivedAt",outcome,gap_reason AS "gapReason",
-        CASE WHEN state='available' THEN evidence_ref::text END AS "evidenceRef",expires_at AS "expiresAt",state
+        CASE WHEN state='available' THEN evidence_ref::text END AS "evidenceRef",CASE WHEN state='available' THEN setting END AS setting,expires_at AS "expiresAt",state
         FROM (SELECT o.*,`+observationState+` AS state FROM overline.security_observations o`+observationWriter+`
         WHERE o.workspace=$1 AND o.asset_id=$3) history ORDER BY `+observationOrder+` LIMIT 100`, now, asset)
 	if err != nil {

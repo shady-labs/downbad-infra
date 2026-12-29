@@ -1,5 +1,15 @@
 # pninefive API handoff
 
+## Website security and drift · 29 Dec 2026 UTC
+
+[API epic #80](https://github.com/shady-labs/downbad-infra/issues/80) · Backend only. [Website intake](docs/website-monitoring.md) (#36) evaluates facts supplied by an authorized reporter. It never fetches a site. The source owns measurement accuracy, collection cadence, local exclusions and fingerprint keys. [Baseline decisions](docs/security-baselines.md) (#37) require a current member and a fresh, matching asset, environment, rule, observation and revision. An accepted difference does not dismiss a finding. [Security delivery](docs/security-notifications.md) (#38) defaults off. A member can explicitly route new events by environment and severity to an existing workspace-wide webhook. Deduplicate retries by delivery ID. No dashboard edits, new secrets, release pins or changes to email.
+
+At handoff, the local race suite, previous API rehearsal, CLI checks, deployment filter and preview compilation passed. Independent review prompted an active membership recheck and consistent lock order on concurrent opt-out and recovery. Both fixes passed re-review. GitHub checks and production verification follow on the PR. No pending product decision.
+
+The disposable TLS journey uses a healthy certificate, approval, expiry warning, exact replay, missing measurement and a fresh passing result. Check for one opening, no recovery on missing evidence and one recovery verified by the source-built CLI. Separate worker fixtures cover escalation, cancellation and retries. The synthetic delivery comparison is documented with the webhook contract.
+
+Release with additive migrations 034–036. Check the Production run, Vercel applied list and runtime preflight, authorized route boundaries and worker freshness after 90 seconds. Keep deployment evidence on the epic. To roll back, withdraw active security routes first to cancel pending sends, then restore the previous API. In-flight requests may finish. Older builds can write observations and trigger the queue but cannot dispatch security deliveries. Keep the tables and history, and fix schema issues forward. Next owner for any UI work is the interface team.
+
 ## Production URL discovery · 29 Dec 2026 UTC
 
 [Interface #122](https://github.com/shady-labs/downbad-interface/issues/122) · Ship API before web. The [import guide](docs/github-import.md#production-url-suggestions) describes optional per-service suggestions and compatibility. No migration, new secrets, provider settings or agent release. Keep review and activation independent. The [fixture](https://github.com/shady-labs/pninefive-import-fixture) has a homepage and no deployment record at the tested SHA. The disposable database rehearsal used simulated authorization and PR state, matched the deployed route and test, then recorded a real worker HTTP 200. Retest manual fallback and service isolation when changing discovery.

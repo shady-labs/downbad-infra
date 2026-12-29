@@ -96,3 +96,27 @@ func TestOpenAPI(t *testing.T) {
 		}
 	}
 }
+
+func TestSecurityScopes(t *testing.T) {
+	paths := specification()["paths"].(object)
+	site := paths["/v1/observations/website"].(object)
+	baselines := paths["/v1/baselines"].(object)
+	if site["get"].(object)["x-required-scope"] != "observations:read" || site["post"].(object)["x-required-scope"] != "observations:write" || baselines["get"].(object)["x-required-scope"] != "findings:read" || len(baselines) != 1 || paths["/v1/security-notifications"] != nil {
+		t.Fatal("unexpected public security operations")
+	}
+	schema := site["post"].(object)["requestBody"].(object)["content"].(object)["application/json"].(object)["schema"].(object)
+	variants := schema["oneOf"].([]object)
+	if len(variants) != 6 || schema["additionalProperties"] != false {
+		t.Fatal("website measurements must be closed and include the collection gap variant")
+	}
+	for _, variant := range variants[1:] {
+		if variant["properties"].(object)["facts"].(object)["additionalProperties"] != false {
+			t.Fatal("unexpected raw website facts")
+		}
+	}
+	for _, tool := range tools {
+		if tool.path == "baselines" || tool.path == "observations/website" || tool.path == "security-notifications" {
+			t.Fatal("unexpected MCP grant")
+		}
+	}
+}

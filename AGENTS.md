@@ -1,5 +1,9 @@
 # pninefive API
 
+## Security observations, baselines and delivery
+
+Keep [website measurements](docs/website-monitoring.md) limited to typed facts from an asset-bound reporter. Keep raw content local. Only a signed-in member of the selected workspace may approve a [baseline](docs/security-baselines.md) or opt a webhook into [security delivery](docs/security-notifications.md). Never add these writes to MCP or treat a missing measurement as recovery. Exercise the full journey in TestDeveloperLifecycle, delivery revocation and retries on disposable TLS PostgreSQL. Rehearse the prior API against the migrated database.
+
 ## GitHub service imports
 
 Test public enrollment with an ordinary member, a nonmember and two separate workspaces. A public installation never grants pninefive account or workspace access. Exercise generated routes with both Vercel system variables and GitHub deployment records absent. Preserve earlier approved template bytes, reject temporary targets and verify the first scheduled reading separately.

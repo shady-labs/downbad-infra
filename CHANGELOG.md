@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report expiry, DNS, HTTPS, header and opt-in content changes from authorized sources. Compare settings against approved revisions and optionally send security events to a webhook by severity and environment. Existing monitors and alert destinations keep their current behavior.
+
 - Suggest production domains during GitHub import without hosting credentials. Keep address discovery separate from deployment verification.
 
 - Open GitHub import to signed-in workspace members. Verify the reviewed Next.js health route at the permanent URL without Vercel tokens, environment changes or deployment reporting.
