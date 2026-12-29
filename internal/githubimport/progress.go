@@ -2,12 +2,15 @@ package githubimport
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/shady-labs/cockblock-api/internal/features"
 )
+
+const importLifetime = 7 * 24 * time.Hour
 
 func (s *session) resume(in input) (any, error) {
 	var j job
@@ -38,18 +41,13 @@ func (s *session) resume(in input) (any, error) {
 		return nil, conflict
 	}
 	repo, err := s.Repository(s.ctx, s.cred, j.Installation, j.Repo)
-	if err != nil {
-		if errors.Is(err, ErrAccess) || errors.Is(err, ErrMissing) {
-			j.State = "changed"
-			if e := s.save(&j); e != nil {
-				return nil, e
-			}
-		}
+	if err != nil && !errors.Is(err, ErrAccess) && !errors.Is(err, ErrMissing) {
 		return nil, err
 	}
-	if identity(repo) != j.Identity || j.Version != 1 {
+	if err == nil && (identity(repo) != j.Identity || j.Version != 1) {
 		err = ErrChanged
-	} else {
+	}
+	if err == nil {
 		switch j.State {
 		case "planned":
 			err = s.prepare(&j, repo)
@@ -95,7 +93,7 @@ func (s *session) save(j *job) error {
 	var due any
 	switch j.State {
 	case "review", "deployment", "manual", "opening", "checking":
-		if j.Updated-j.Started < 7*24*3600000 {
+		if j.Updated-j.Started < importLifetime.Milliseconds() {
 			delay := int64(300000)
 			if j.State == "checking" || j.State == "opening" {
 				delay = 60000
@@ -106,25 +104,27 @@ func (s *session) save(j *job) error {
 	_, e := s.tx.Exec(s.ctx, "UPDATE overline.github_imports SET state=$4,plan=$5,updated=$6,due=$7 WHERE workspace=$1 AND actor=$2 AND id=$3", s.workspace, s.actor, j.ID, j.State, j.encoded(), j.Updated, due)
 	return e
 }
-func (s *session) prepare(j *job, r Repo) error {
-	sha, e := s.Head(s.ctx, r)
-	if e != nil {
-		return e
+
+func (s *session) requireHead(r Repo, expected string) error {
+	head, err := s.Head(s.ctx, r)
+	if err != nil {
+		return err
 	}
-	if sha != j.Base {
+	if head != expected {
 		return ErrChanged
 	}
-	services, e := Discover(s.ctx, s.Source(r, sha))
+	return nil
+}
+
+func (s *session) prepare(j *job, r Repo) error {
+	if err := s.requireHead(r, j.Base); err != nil {
+		return err
+	}
+	services, e := Discover(s.ctx, s.Source(r, j.Base))
 	if e != nil {
 		return e
 	}
-	found := false
-	for _, service := range services {
-		if service == j.Service {
-			found = true
-		}
-	}
-	if !found {
+	if !slices.Contains(services, j.Service) {
 		return ErrChanged
 	}
 	// Serialize approvals across teammates. A second review of the same service
@@ -151,17 +151,18 @@ func (s *session) prepare(j *job, r Repo) error {
 			return ErrAccess
 		}
 	}
-	if e = s.coverage(j, false); e != nil {
-		return e
-	}
 	if j.Kind != "pr" {
 		return s.activate(j)
+	}
+	if e = s.coverage(j, false); e != nil {
+		return e
 	}
 	// Commit the permission and deterministic branch before any external write.
 	// If the caller goes away the worker can resume without a second approval.
 	j.State = "opening"
 	return nil
 }
+
 func (s *session) coverage(j *job, create bool) error {
 	id, region, interval, alerts, e := features.GitHubCoverage(s.ctx, s.tx, s.workspace, j.Target, create)
 	if e != nil {
@@ -175,6 +176,7 @@ func (s *session) coverage(j *job, create bool) error {
 	}
 	return nil
 }
+
 func (s *session) activate(j *job) error {
 	if err := s.coverage(j, false); err != nil {
 		return err
@@ -185,142 +187,6 @@ func (s *session) activate(j *job) error {
 	}
 	j.State = "checking"
 	return nil
-}
-func (s *session) advance(j *job, r Repo, manual bool) error {
-	if !r.Write || j.Kind != "pr" {
-		return ErrAccess
-	}
-	if time.Now().UnixMilli()-j.Started > 7*24*3600000 {
-		return ErrChanged
-	}
-	files, diff, err := proposal(r.ID, j.Base, j.Service)
-	marked := err == nil && hash(diff) == j.Patch
-	if !marked {
-		files, diff, err = Template(j.Service)
-	}
-	legacy := err == nil && hash(diff) != j.Patch
-	if legacy {
-		files, diff, err = renderTemplate(j.Service, originalHandler, originalTest)
-	}
-	if err != nil || hash(diff) != j.Patch {
-		return ErrChanged
-	}
-	var p Pull
-	if j.State == "opening" {
-		head, err := s.Head(s.ctx, r)
-		if err != nil {
-			return err
-		}
-		if head != j.Base {
-			return ErrChanged
-		}
-		p, err = s.OpenPull(s.ctx, r, j.Base, j.Branch, files)
-		if err != nil {
-			return err
-		}
-		j.Number = p.Number
-	} else {
-		p, err = s.Pull(s.ctx, r, j.Number, j.Branch, j.Base, files)
-		if err != nil {
-			return err
-		}
-	}
-	switch p.State {
-	case "closed":
-		j.State = "closed"
-		return nil
-	case "open":
-		j.State = "review"
-		return nil
-	case "merged":
-		if p.MergeSHA == "" || j.Merge != "" && p.MergeSHA != j.Merge {
-			return ErrChanged
-		}
-		j.Merge = p.MergeSHA
-		if j.MergedAt == 0 {
-			j.MergedAt = time.Now().UnixMilli()
-		}
-	default:
-		return ErrChanged
-	}
-	head, err := s.Head(s.ctx, r)
-	if err != nil {
-		return err
-	}
-	if head != j.Merge {
-		return ErrChanged
-	}
-	src := s.Source(r, j.Merge)
-	for _, f := range files {
-		content, e := src.Read(s.ctx, f.Path)
-		if e != nil {
-			return e
-		}
-		if content != f.Content {
-			return ErrChanged
-		}
-	}
-	d, e := s.Deployment(s.ctx, r, j.Merge)
-	if e != nil {
-		return e
-	}
-	j.Deployment = d.ID
-	switch d.State {
-	case "pending":
-		j.State = "deployment"
-		return nil
-	case "failure":
-		j.State = "failed"
-		return nil
-	case "success":
-		if d.Build == "" && origin(d.URL) != origin(j.Target) {
-			return ErrChanged
-		}
-	}
-	// Check only the stable, member-approved URL. Events are optional. A
-	// deployment failure or a pending rollout above always takes precedence.
-	ok, build, marker := s.check(s.ctx, j.Target)
-	expected := setupMarker(r.ID, j.Base, j.Service)
-	match := marked && ok && (marker == expected || marker == hash(expected+":"+j.Merge))
-	if marked && marker != "" && !match {
-		j.State = "deployment"
-		return nil
-	}
-	if d.Build != "" && build != d.Build {
-		// With system variables off only the per-proposal marker is available.
-		markerOnly := match && marker == expected && build == ""
-		oldReview := legacy && manual && ok && build == ""
-		if !markerOnly && !oldReview {
-			j.State = "deployment"
-			if legacy {
-				j.State = "manual"
-			}
-			return nil
-		}
-	}
-	if !ok || d.State == "" && !match && !manual {
-		j.State = "manual"
-		if time.Since(time.UnixMilli(j.MergedAt)) < 2*time.Minute {
-			j.State = "deployment"
-		}
-		return nil
-	}
-	// The merge can be superseded while the public request is in flight.
-	head, e = s.Head(s.ctx, r)
-	if e != nil {
-		return e
-	}
-	if head != j.Merge {
-		return ErrChanged
-	}
-	fresh, e := s.Repository(s.ctx, s.cred, j.Installation, j.Repo)
-	if e != nil {
-		return e
-	}
-	if !fresh.Write || identity(fresh) != j.Identity {
-		return ErrChanged
-	}
-	return s.activate(j)
 }
 
 func (s *session) reading(j *job) error {

@@ -84,8 +84,8 @@ type hostPolicy struct {
 // The host helper can read only its own policy and replace its own status.
 // The newest report, never the helper, supplies the running version and time.
 func (s Server) hostUpdates(w http.ResponseWriter, r *http.Request) error {
-	key := reportKey.FindStringSubmatch(r.Header.Get("Authorization"))
-	if key == nil || len(r.Header.Values("Authorization")) != 1 {
+	key := reportHash(r)
+	if key == "" {
 		return invalidToken
 	}
 	ctx := r.Context()
@@ -94,7 +94,7 @@ func (s Server) hostUpdates(w http.ResponseWriter, r *http.Request) error {
 		var policy hostPolicy
 		err := s.Pool.QueryRow(ctx, `SELECT update_policy, COALESCE(agent_build->>'version',''),
  COALESCE((history->-1->>'time')::bigint,0)
- FROM overline.servers WHERE token_hash=$1`, hash(key[1])).Scan(&policy.updatePolicy, &policy.Version, &policy.ReportedAt)
+ FROM overline.servers WHERE token_hash=$1`, key).Scan(&policy.updatePolicy, &policy.Version, &policy.ReportedAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return invalidToken
 		}
@@ -114,7 +114,7 @@ func (s Server) hostUpdates(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		tag, err := s.Pool.Exec(ctx, `UPDATE overline.servers SET updater_status=$2::jsonb WHERE token_hash=$1`, hash(key[1]), string(raw))
+		tag, err := s.Pool.Exec(ctx, `UPDATE overline.servers SET updater_status=$2::jsonb WHERE token_hash=$1`, key, string(raw))
 		if err != nil {
 			return err
 		}

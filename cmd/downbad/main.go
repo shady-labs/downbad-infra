@@ -3,15 +3,10 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
-	"io"
-	"net/url"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
-	"time"
 )
 
 const help = `pninefive CLI • append --json for compact machine output
@@ -101,10 +96,10 @@ func main() {
 }
 
 var usage = errors.New("invalid command or arguments. Run downbad --help")
-var resourceID = regexp.MustCompile(`^[a-f0-9-]{1,64}$`)
 
 func (c *client) run(args []string) (any, error) {
-	switch strings.Join(args, " ") {
+	command := strings.Join(args, " ")
+	switch command {
 	case "version":
 		return object{"version": version}, nil
 	case "login --key":
@@ -118,174 +113,19 @@ func (c *client) run(args []string) (any, error) {
 	case "login --mcp --propose":
 		return c.browserLogin("mcp", "propose", openBrowser)
 	case "logout", "logout --mcp":
-		path, err := credentialPath()
-		if err != nil {
-			return nil, err
-		}
-		if len(args) > 1 {
-			path += ".mcp"
-		}
-		err = os.Remove(path)
-		if errors.Is(err, os.ErrNotExist) {
-			err = nil
-		}
-		return object{"localKeyRemoved": true}, err
+		return logout(len(args) > 1)
 	case "health":
 		return c.get("/health")
 	case "status":
-		ws, err := c.get("/v1/workspace")
-		if err != nil {
-			return nil, err
-		}
-		monitors, err := c.list("/v1/monitors")
-		if err != nil {
-			return nil, err
-		}
-		counts := map[string]int{}
-		for _, item := range monitors {
-			counts[fmt.Sprint(item["status"])]++
-		}
-		return object{"workspace": ws, "monitors": counts, "total": len(monitors)}, nil
-	case "monitors list":
-		return c.get("/v1/monitors")
-	case "findings list":
-		return c.get("/v1/findings")
-	case "assets list":
-		return c.get("/v1/assets")
-	case "servers list":
-		return c.get("/v1/servers")
-	case "incidents list":
-		return c.get("/v1/incidents")
+		return c.status()
+	case "monitors list", "findings list", "assets list", "servers list", "incidents list", "deployments list":
+		return c.get("/v1/" + strings.TrimSuffix(command, " list"))
 	case "status-pages list":
 		return c.get("/v1/status-page")
-	case "deployments list":
-		return c.get("/v1/deployments")
 	case "init":
 		return initConfig()
 	case "validate", "plan", "apply --dry-run", "apply --yes":
 		return c.configure(args[0], len(args) == 2 && args[1] == "--yes")
 	}
-	if len(args) < 2 {
-		return nil, usage
-	}
-	f := flag.NewFlagSet(args[0], flag.ContinueOnError)
-	f.SetOutput(io.Discard)
-	valid := func(from int) bool { return f.Parse(args[from:]) == nil && f.NArg() == 0 }
-	switch args[0] + " " + args[1] {
-	case "findings list":
-		after := f.String("after", "", "")
-		if !valid(2) || !resourceID.MatchString(*after) {
-			return nil, usage
-		}
-		return c.get("/v1/findings?after=" + *after)
-	case "findings inspect", "findings acknowledge", "findings assign", "findings except", "findings reopen":
-		if len(args) < 3 || !resourceID.MatchString(args[2]) {
-			return nil, usage
-		}
-		path := "/v1/findings/" + args[2]
-		body := object{"action": args[1]}
-		switch args[1] {
-		case "inspect":
-			if len(args) != 3 {
-				return nil, usage
-			}
-			return c.get(path)
-		case "except":
-			reason, until := f.String("reason", "", ""), f.String("until", "", "")
-			if !valid(3) || strings.TrimSpace(*reason) == "" {
-				return nil, usage
-			}
-			expiry, err := time.Parse(time.RFC3339, *until)
-			if err != nil {
-				return nil, usage
-			}
-			body["reason"], body["expiresAt"] = *reason, expiry.UnixMilli()
-		case "assign":
-			owner := f.String("owner", "", "")
-			if !valid(3) || strings.TrimSpace(*owner) == "" {
-				return nil, usage
-			}
-			body["owner"] = *owner
-		default:
-			if len(args) != 3 {
-				return nil, usage
-			}
-		}
-		return c.request("PATCH", path, body)
-	case "observations list":
-		if len(args) != 3 || !resourceID.MatchString(args[2]) {
-			return nil, usage
-		}
-		return c.get("/v1/observations?assetId=" + args[2])
-	case "assets record", "observations record":
-		if len(args) != 3 {
-			return nil, usage
-		}
-		file, err := os.Open(args[2])
-		if err != nil {
-			return nil, errors.New("cannot open JSON record")
-		}
-		defer file.Close()
-		data, err := io.ReadAll(io.LimitReader(file, 32769))
-		var snapshot object
-		if err != nil || len(data) > 32768 || json.Unmarshal(data, &snapshot) != nil || snapshot == nil {
-			return nil, errors.New("expected one JSON object up to 32 KiB")
-		}
-		return c.request("POST", "/v1/"+args[0], snapshot)
-	case "monitors create":
-		if len(args) < 3 {
-			return nil, usage
-		}
-		u, err := url.Parse(args[2])
-		if err != nil || u.Hostname() == "" {
-			return nil, usage
-		}
-		name := f.String("name", u.Hostname(), "")
-		interval := f.String("interval", "120s", "")
-		if !valid(3) {
-			return nil, usage
-		}
-		m := monitor{Name: *name, URL: args[2], Interval: *interval}
-		body, err := m.payload()
-		if err != nil {
-			return nil, err
-		}
-		return c.request("POST", "/v1/monitors", body)
-	case "monitors history":
-		span := f.String("range", "24h", "")
-		if len(args) < 3 || !resourceID.MatchString(args[2]) || !valid(3) || !slices.Contains([]string{"1h", "6h", "24h", "7d", "30d", "90d"}, *span) {
-			return nil, usage
-		}
-		return c.get("/v1/monitors/" + args[2] + "/analytics?range=" + *span)
-	case "servers inspect":
-		if len(args) != 3 {
-			return nil, usage
-		}
-		servers, err := c.list("/v1/servers")
-		if err != nil {
-			return nil, err
-		}
-		for _, s := range servers {
-			if s["id"] == args[2] {
-				return s, nil
-			}
-		}
-		return nil, errors.New("unknown server ID")
-	case "incidents create":
-		title := f.String("title", "", "")
-		message := f.String("message", "", "")
-		impact := f.String("impact", "minor", "")
-		if !valid(2) || *title == "" || *message == "" || !slices.Contains([]string{"minor", "major", "maintenance"}, *impact) {
-			return nil, usage
-		}
-		return c.request("POST", "/v1/incidents", object{"title": *title, "message": *message, "impact": *impact, "state": "investigating", "published": false})
-	case "deployments record":
-		env := f.String("environment", "", "")
-		commit := f.String("commit", "", "")
-		if !valid(2) || *env == "" || *commit == "" {
-			return nil, usage
-		}
-		return c.request("POST", "/v1/deployments", object{"environment": *env, "commit": *commit})
-	}
-	return nil, usage
+	return c.resourceCommand(args)
 }
