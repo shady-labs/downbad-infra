@@ -37,6 +37,8 @@ type Snapshot struct {
 }
 
 type Component struct {
+	External        bool            `json:"external,omitempty"`
+	MonitoringSince *int64          `json:"monitoringSince,omitempty"`
 	Freshness       string          `json:"freshness,omitempty"`
 	CheckedAt       *int64          `json:"checkedAt,omitempty"`
 	IntervalSeconds *int            `json:"intervalSeconds,omitempty"`

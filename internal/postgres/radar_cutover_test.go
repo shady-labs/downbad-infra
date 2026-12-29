@@ -47,7 +47,31 @@ func checkRadarCutover(t *testing.T, ctx context.Context, db *Store) {
 		exec("INSERT INTO overline.checks(workspace,monitor,time,state,latency,detail) VALUES('pilot',$1,$2,'operational',900,'legacy')", item.id, time.Now().UnixMilli()-3600000)
 	}
 	third := catalog[1]
-	exec(insert, "pilot", third.id, third.label, third.url, false)
+	exec(insert, "pilot", third.id, third.label, third.url, true)
+	exec("UPDATE overline.monitors SET created=1000 WHERE workspace='pilot' AND id=$1", third.id)
+	checkExternal := func(want bool) {
+		t.Helper()
+		page, err := db.PublicStatus(ctx, "pilot", time.Now().UnixMilli(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range page.Components {
+			if c.ID == third.id {
+				if c.External != want || c.MonitoringSince == nil || *c.MonitoringSince != 1000 {
+					t.Fatal("incorrect external reference or monitor history origin")
+				}
+				return
+			}
+			if c.External {
+				t.Fatal("classified first-party service as external")
+			}
+		}
+		t.Fatal("missing published reference")
+	}
+	checkExternal(true)
+	exec("UPDATE overline.monitors SET target='https://example.invalid/' WHERE workspace='pilot' AND id=$1", third.id)
+	checkExternal(false)
+	exec("UPDATE overline.monitors SET target=$1,published=false WHERE workspace='pilot' AND id=$2", third.url, third.id)
 	exec(insert, "other-radar", catalog[0].id, catalog[0].label, catalog[0].url, false)
 	exec(insert, "pilot", "wrong-id", catalog[0].label, catalog[0].url, false)
 	exec(insert, "pilot", "unrelated", "private", "https://example.invalid/", false)

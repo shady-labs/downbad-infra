@@ -106,3 +106,27 @@ func TestMonitorEmailTimeout(t *testing.T) {
 		t.Fatal(c, err)
 	}
 }
+
+func TestInfrastructureConditionAndMeasurement(t *testing.T) {
+	s := fixture(t)
+	d := delivery{recipient: "example", event: "infrastructure", created: 10000, data: Payload{Name: "api-mumbai", Problems: []string{"CPU at or above 75%"}, Measurements: []string{"CPU 92.0%", "Measured at 00:00:09 UTC"}}}
+	for _, event := range []string{"infrastructure", "infrastructure_recovery"} {
+		d.event = event
+		c, err := s.render("sample", d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		if err = htmlEmail.Execute(&buf, c); err != nil {
+			t.Fatal(err)
+		}
+		for _, field := range []string{"api-mumbai", "CPU at or above 75%", "CPU 92.0%", "Measured at 00:00:09 UTC", "sign-in required", c.StopLink} {
+			if field == "" || !strings.Contains(c.plainText(), field) || !strings.Contains(buf.String(), field) {
+				t.Fatal("missing email field", field)
+			}
+		}
+		if event == "infrastructure" && !strings.Contains(c.Title, "CPU at or above 75%") {
+			t.Fatal(c.Title)
+		}
+	}
+}

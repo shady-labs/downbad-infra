@@ -171,11 +171,23 @@ func TestScheduledEmail(t *testing.T) {
 		}
 		f.now = f.now.Add(11 * time.Second)
 	}
-	if len(capture) != 2 || !strings.Contains(<-capture, "needs attention") || !strings.Contains(<-capture, "recovered") {
+	if len(capture) != 2 || !strings.Contains(<-capture, "Server offline") || !strings.Contains(<-capture, "recovered") {
 		t.Fatal("expected one private alert and one recovery")
 	}
 	var n int
 	if err := f.pool.QueryRow(f.ctx, "SELECT count(*) FROM overline.email_outbox WHERE workspace=$1 AND state='accepted'", f.workspace).Scan(&n); err != nil || n != 2 {
 		t.Fatal("expected durable acceptance", err)
+	}
+}
+
+func TestMeasurementsAreBoundToBreaches(t *testing.T) {
+	last := sample{Time: 1000, CPU: 92.5, Memory: 200, MemoryUsed: 150, Disk: 0}
+	problems := []string{"CPU at or above 75%", "Memory at or above 70%", "Disk at or above 95%"}
+	got := measurements(problems, last, 1100)
+	if len(got) != 3 || got[0] != "CPU 92.5%" || got[1] != "Memory 75.0%" || !strings.HasPrefix(got[2], "Measured at ") {
+		t.Fatal(got)
+	}
+	if measurements(problems, last, 92000) != nil || measurements([]string{"Container unhealthy"}, last, 1200) != nil {
+		t.Fatal("included stale or unrelated measurements")
 	}
 }

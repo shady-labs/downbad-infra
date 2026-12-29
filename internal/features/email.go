@@ -52,7 +52,7 @@ func (q *request) emailAlerts() (result, error) {
 			return success, q.addRecipient(now)
 		case emailPath + "/rules":
 			id := uuid()
-			return ok(object{"ok": true, "id": id}), q.addEmailRule(now, id)
+			return ok(object{"ok": true, "id": id}), q.saveEmailRule(now, id, false)
 		}
 	}
 	m := emailRoute.FindStringSubmatch(q.path)
@@ -83,6 +83,12 @@ func (q *request) emailAlerts() (result, error) {
 	case "DELETE":
 		return success, q.changed("DELETE FROM overline.email_rules WHERE workspace=$1 AND id=$2", id)
 	case "PATCH":
+		if _, editing := q.values["expectedVersion"]; editing {
+			if !emaildelivery.Configured() {
+				return result{}, &Error{503, "Email delivery has not been configured."}
+			}
+			return ok(object{"ok": true, "id": id}), q.saveEmailRule(now, id, true)
+		}
 		enabled, valid := q.values["enabled"].(bool)
 		if !valid || len(q.values) != 1 {
 			return result{}, bad("Choose whether this rule is enabled.")
@@ -106,7 +112,7 @@ func (q *request) emailOverview() (result, error) {
 	if err != nil {
 		return result{}, err
 	}
-	rules, err := q.all(`SELECT r.id,r.name,r.source,coalesce(r.server,r.monitor,'') AS "targetId",r.enabled,r.settings,
+	rules, err := q.all(`SELECT r.id,r.name,r.source,` + ruleVersion + ` AS version,coalesce(r.server,r.monitor,'') AS "targetId",r.enabled,r.settings,
  (SELECT jsonb_agg(t.recipient ORDER BY t.recipient) FROM overline.email_targets t WHERE t.workspace=r.workspace AND t.rule=r.id) AS "recipientIds"
  FROM overline.email_rules r WHERE r.workspace=$1 ORDER BY r.created DESC,r.id`)
 	if err != nil {
@@ -205,7 +211,25 @@ func parseEmailSettings(raw any, source string) (emaildelivery.Settings, error) 
 	return s, nil
 }
 
-func (q *request) addEmailRule(now int64, id string) error {
+func (q *request) saveEmailRule(now int64, id string, editing bool) error {
+	if editing {
+		var version string
+		if err := q.row("SELECT "+ruleVersion+" FROM overline.email_rules WHERE workspace=$1 AND id=$2 FOR UPDATE", id).Scan(&version); err != nil {
+			return err
+		}
+		if q.values["expectedVersion"] != version {
+			return staleRule
+		}
+		delete(q.values, "expectedVersion")
+		var pending bool
+		if err := q.row("SELECT EXISTS(SELECT FROM overline.email_outbox WHERE workspace=$1 AND rule=$2 AND state='queued')", id).Scan(&pending); err != nil {
+			return err
+		}
+		if pending {
+			return queuedRule
+		}
+	}
+
 	name, problem := Text(q.values["name"], "Rule name", 80, false)
 	if problem != nil {
 		return problem
@@ -224,7 +248,7 @@ func (q *request) addEmailRule(now int64, id string) error {
 	if err = q.row("SELECT count(*) FROM overline.email_rules WHERE workspace=$1").Scan(&count); err != nil {
 		return err
 	}
-	if count >= 20 {
+	if !editing && count >= 20 {
 		return &Error{409, "This workspace has reached 20 email rules."}
 	}
 	var server, monitor any
@@ -248,7 +272,25 @@ func (q *request) addEmailRule(now int64, id string) error {
 	if err != nil {
 		return err
 	}
-	if err = q.exec("INSERT INTO overline.email_rules(workspace,id,name,source,server,monitor,settings,created) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", id, name, source, server, monitor, string(encoded), now); err != nil {
+	if editing {
+		// Preserve open incidents across label, recipient and timing changes.
+		var changed bool
+		if err = q.row(`SELECT (source,server,monitor,settings - '{cooldown,recovery,sustain}'::text[])
+    IS DISTINCT FROM ($3::text,$4::text,$5::text,$6::jsonb - '{cooldown,recovery,sustain}'::text[])
+    FROM overline.email_rules WHERE workspace=$1 AND id=$2`, id, source, server, monitor, string(encoded)).Scan(&changed); err != nil {
+			return err
+		}
+		if changed {
+			if err = q.exec("DELETE FROM overline.email_state WHERE workspace=$1 AND rule=$2", id); err != nil {
+				return err
+			}
+		}
+		err = q.changed(`UPDATE overline.email_rules SET name=$3,source=$4,server=$5,monitor=$6,settings=$7,created=CASE WHEN $8 THEN $9 ELSE created END
+    WHERE workspace=$1 AND id=$2`, id, name, source, server, monitor, string(encoded), changed, now)
+		if err != nil {
+			return err
+		}
+	} else if err = q.exec("INSERT INTO overline.email_rules(workspace,id,name,source,server,monitor,settings,created) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", id, name, source, server, monitor, string(encoded), now); err != nil {
 		return err
 	}
 	seen := map[string]bool{}
@@ -262,18 +304,26 @@ func (q *request) addEmailRule(now int64, id string) error {
 		var duplicate bool
 		if err = q.row(`SELECT EXISTS(SELECT FROM overline.email_rules r JOIN overline.email_targets t
 		ON t.workspace=r.workspace AND t.rule=r.id
-		WHERE r.workspace=$1 AND t.recipient=$2 AND r.source=$3 AND r.settings=$4::jsonb
+		WHERE r.workspace=$1 AND r.id<>$6 AND t.recipient=$2 AND r.source=$3 AND r.settings=$4::jsonb
 		AND ($5::text='' OR coalesce(r.server,r.monitor,'') IN ('',$5)))`,
-			dst, source, string(encoded), target).Scan(&duplicate); err != nil {
+			dst, source, string(encoded), target, id).Scan(&duplicate); err != nil {
 			return err
 		}
 		if duplicate {
 			return &Error{409, "This recipient already has a matching rule for this source. Review existing rules."}
 		}
 		if err = q.changed(`INSERT INTO overline.email_targets(workspace,rule,recipient)
-  SELECT workspace,$2,id FROM overline.email_recipients WHERE workspace=$1 AND id=$3 AND verified`, id, dst); err != nil {
+  SELECT workspace,$2,id FROM overline.email_recipients WHERE workspace=$1 AND id=$3 AND verified AND stopped_at IS NULL
+  ON CONFLICT(workspace,rule,recipient) DO UPDATE SET recipient=excluded.recipient`, id, dst); err != nil {
 			return err
 		}
+	}
+	if editing {
+		keep := make([]string, 0, len(seen))
+		for dst := range seen {
+			keep = append(keep, dst)
+		}
+		return q.exec("DELETE FROM overline.email_targets WHERE workspace=$1 AND rule=$2 AND NOT (recipient=ANY($3::text[]))", id, keep)
 	}
 	return nil
 }

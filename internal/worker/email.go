@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -171,6 +172,31 @@ type emailResource struct {
 	TimedOut         bool
 }
 
+// Keep varying values out of the state comparison. Otherwise every new
+// sample during the same breach could generate a fresh alert.
+func measurements(issues []string, last sample, now int64) []string {
+	if last.Time <= 0 || last.Time > now || now-last.Time > 90000 {
+		return nil
+	}
+	var readings []string
+	for _, metric := range []struct {
+		name        string
+		used, total float64
+	}{
+		{"CPU", last.CPU, 100}, {"Memory", last.MemoryUsed, last.Memory}, {"Disk", last.DiskUsed, last.Disk},
+	} {
+		if metric.total <= 0 || metric.used < 0 {
+			continue
+		}
+		if slices.ContainsFunc(issues, func(issue string) bool { return strings.HasPrefix(issue, metric.name+" at or above ") }) {
+			readings = append(readings, fmt.Sprintf("%s %.1f%%", metric.name, 100*metric.used/metric.total))
+		}
+	}
+	if len(readings) > 0 {
+		readings = append(readings, "Measured at "+time.UnixMilli(last.Time).UTC().Format("02 Jan 2006 15:04:05 UTC"))
+	}
+	return readings
+}
 func inspectRule(ctx context.Context, tx pgx.Tx, workspace string, rule emailRule, resources []emailResource, now int64) error {
 	rows, err := tx.Query(ctx, "SELECT resource,state FROM overline.email_state WHERE workspace=$1 AND rule=$2", workspace, rule.ID)
 	if err != nil {
@@ -204,6 +230,7 @@ func inspectRule(ctx context.Context, tx pgx.Tx, workspace string, rule emailRul
 		} else if item.Status == "down" {
 			issues = []string{"Monitor down"}
 		}
+		previousIssues := s.Notified
 		wasOffline := slices.Contains(s.Notified, "Server offline")
 		event, since := s.transition(rule, issues, now)
 		if s.equal(prev[item.ID]) {
@@ -230,6 +257,10 @@ func inspectRule(ctx context.Context, tx pgx.Tx, workspace string, rule emailRul
 				}
 			case "infrastructure_recovery":
 				payload.ReportsResumed = wasOffline
+				payload.Problems = previousIssues
+			}
+			if rule.Source == "servers" && len(item.History) > 0 {
+				payload.Measurements = measurements(payload.Problems, item.History[len(item.History)-1], now)
 			}
 			encoded, err := json.Marshal(payload)
 			if err != nil {

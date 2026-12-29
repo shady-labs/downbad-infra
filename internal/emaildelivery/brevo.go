@@ -39,6 +39,7 @@ type Settings struct {
 type Payload struct {
 	Resource       string   `json:"resource"`
 	Name           string   `json:"name"`
+	Measurements   []string `json:"measurements,omitempty"`
 	Problems       []string `json:"problems,omitempty"`
 	Since          int64    `json:"since,omitempty"`
 	LastReport     int64    `json:"lastReport,omitempty"`
@@ -194,7 +195,10 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 			}
 			c.Details = []string{"Detected at " + alertTime(d.created)}
 		case "infrastructure":
-			c.Title = name + " needs attention"
+			c.Title = name + " · Server alert"
+			if len(d.data.Problems) > 0 {
+				c.Title = name + " · " + d.data.Problems[0]
+			}
 			c.Body = strings.Join(d.data.Problems, ", ")
 			c.Details = []string{"Detected at " + alertTime(d.created)}
 			if d.data.LastReport > 0 && d.created > d.data.LastReport {
@@ -208,6 +212,8 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 				c.Body = "Monitoring checks are passing again."
 			} else if d.data.ReportsResumed {
 				c.Body = "Agent reports resumed."
+			} else if len(d.data.Problems) > 0 {
+				c.Body = "Cleared · " + strings.Join(d.data.Problems, ", ")
 			}
 			c.Details = []string{"Recovered at " + alertTime(d.created)}
 			if d.data.Since > 0 && d.created >= d.data.Since {
@@ -221,6 +227,10 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 		}
 	default:
 		return content{}, fmt.Errorf("invalid email event")
+	}
+	if d.event != "verify" {
+		c.CTA += " · sign-in required"
+		c.Details = append(c.Details, d.data.Measurements...)
 	}
 	if d.event != "verify" && d.recipient != "" {
 		c.StopLink = s.origin + "/app#stop-email=" + s.stopToken(workspace, d.recipient)
