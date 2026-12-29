@@ -55,7 +55,6 @@ func credentialPath() (string, error) {
 	return filepath.Join(dir, "downbad", "credentials"), nil
 }
 
-func (c *client) loadKey() error { return c.loadCredential("") }
 func (c *client) loadCredential(suffix string) error {
 	if c.token == "" {
 		path, err := credentialPath()
@@ -82,6 +81,21 @@ func (c *client) loadCredential(suffix string) error {
 		return errors.New("run downbad login or set DOWNBAD_TOKEN to a scoped developer key for this origin")
 	}
 	return nil
+}
+
+func logout(mcp bool) (any, error) {
+	path, err := credentialPath()
+	if err != nil {
+		return nil, err
+	}
+	if mcp {
+		path += ".mcp"
+	}
+	err = os.Remove(path)
+	if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	return object{"localKeyRemoved": true}, err
 }
 
 func (c *client) login() (any, error) {
@@ -152,7 +166,7 @@ func (c *client) request(method, path string, body object) (object, error) {
 	// it before constructing even the first authenticated request.
 	authenticated := path != "/health" && path != "/v1/authorization/start" && path != "/v1/authorization/poll"
 	if authenticated {
-		if err := c.loadKey(); err != nil {
+		if err := c.loadCredential(""); err != nil {
 			return nil, err
 		}
 	}

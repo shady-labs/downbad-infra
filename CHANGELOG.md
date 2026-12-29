@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Separate host reporting, backup passkey steps and GitHub deployment checks from routing. Remove a duplicate coverage lookup on existing GitHub routes. Share MCP tool validation and isolate CLI resource commands.
+
 - Use database time for accepted reports and their 90-second IP suggestions. Keep stale and future hints hidden.
 - Select individual API journeys on disposable PostgreSQL. Share bootstrap and storage fixtures, verify selected tests ran and isolate worker cycles. Separate target parsing and provider verification from workspace writes.
 

@@ -82,6 +82,11 @@ func TestCommands(t *testing.T) {
 	for _, tc := range [][2]string{
 		{"health", "GET /health"}, {"status", "GET /v1/monitors"}, {"monitors list", "GET /v1/monitors"},
 		{"monitors create https://example.org", "POST /v1/monitors"}, {"monitors history abc --range 7d", "GET /v1/monitors/abc/analytics?range=7d"},
+		{"assets list", "GET /v1/assets"}, {"deployments list", "GET /v1/deployments"}, {"servers list", "GET /v1/servers"},
+		{"findings list", "GET /v1/findings"}, {"findings list --after abc", "GET /v1/findings?after=abc"},
+		{"findings inspect abc", "GET /v1/findings/abc"}, {"findings acknowledge abc", "PATCH /v1/findings/abc"},
+		{"findings assign abc --owner ops", "PATCH /v1/findings/abc"}, {"findings reopen abc", "PATCH /v1/findings/abc"},
+		{"findings except abc --reason demo --until 2030-01-01T00:00:00Z", "PATCH /v1/findings/abc"},
 		{"servers inspect 123", "GET /v1/servers"}, {"incidents list", "GET /v1/incidents"}, {"incidents create --title Outage --message Checking", "POST /v1/incidents"},
 		{"deployments record --environment production --commit abc123", "POST /v1/deployments"}, {"status-pages list", "GET /v1/status-page"},
 	} {
@@ -90,7 +95,11 @@ func TestCommands(t *testing.T) {
 		}
 	}
 	n := len(calls)
-	for _, cmd := range []string{"apply", "apply --dry-run --yes", "monitors history ../admin", "monitors history ab --range invalid", "servers delete a", "incidents create --title X", "monitors create https://user@example.org"} {
+	for _, cmd := range []string{
+		"findings delete abc", "findings assign abc", "findings list --after ../", "findings inspect abc extra",
+		"findings acknowledge abc extra", "findings except abc --reason demo --until bad", "admin list",
+		"apply", "apply --dry-run --yes", "monitors history ../admin", "monitors history ab --range invalid", "servers delete a", "incidents create --title X", "monitors create https://user@example.org",
+	} {
 		if _, err := c.run(strings.Fields(cmd)); err == nil || len(calls) != n {
 			t.Fatal(cmd)
 		}

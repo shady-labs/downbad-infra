@@ -18,8 +18,12 @@ import (
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
 )
 
-// Backup ceremonies never create or rotate sessions and are distinct from login
-// and signup. Recheck the original session inside the final write transaction.
+type backupBinding struct {
+	Session string `json:"session"`
+	User    string `json:"user"`
+	loginBinding
+}
+
 // Only called after a successful legacy login, never an HTTP route.
 func (h *handler) offerUpgrade(w http.ResponseWriter, r *http.Request, token string) error {
 	return h.passkeyFlow(w, r, token, "", nil, true)
@@ -29,6 +33,8 @@ func (h *handler) backup(w http.ResponseWriter, r *http.Request, token, step str
 	return h.passkeyFlow(w, r, token, step, data, false)
 }
 
+// Backup ceremonies never create or rotate sessions and are distinct from login
+// and signup. Recheck the original session inside the final write transaction.
 func (h *handler) passkeyFlow(w http.ResponseWriter, r *http.Request, token, step string, data []byte, upgrade bool) error {
 	ctx := r.Context()
 	if token == "" {
@@ -44,37 +50,18 @@ func (h *handler) passkeyFlow(w http.ResponseWriter, r *http.Request, token, ste
 	if err != nil {
 		return err
 	}
-	if step == "label" {
-		var input struct {
-			ID    string
-			Label *string
-		}
-		if json.Unmarshal(data, &input) != nil || input.Label == nil || uuid.Validate(input.ID) != nil || len(input.ID) != 36 {
-			return fail(400, "Choose a passkey and provide its label.")
-		}
-		label := strings.TrimSpace(*input.Label)
-		if utf8.RuneCountInString(label) > 48 || strings.IndexFunc(label, unicode.IsControl) >= 0 {
-			return fail(400, "Use up to 48 characters on one line.")
-		}
-		tag, err := h.pool.Exec(ctx, `UPDATE overline.app_passkeys p SET label=$1
-    WHERE p.user_id=$2 AND p.display_id=$3::uuid AND EXISTS(
-      SELECT 1 FROM overline.app_sessions s JOIN overline.app_users u ON u.id=s.user_id
-      WHERE s.user_id=p.user_id AND s.token_hash=$4 AND s.expires>$5 AND NOT u.suspended)`, label, user.ID, input.ID, session, time.Now().UnixMilli())
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() != 1 {
-			return fail(404, "Passkey unavailable. Refresh your list.")
-		}
-		apihttp.DashboardJSON(w, 200, object{"ok": true})
-		return nil
+
+	binding := backupBinding{session, user.ID, h.binding(h.web)}
+	if upgrade {
+		return h.beginBackup(w, r, user, binding, true)
 	}
-	binding := struct {
-		Session string `json:"session"`
-		User    string `json:"user"`
-		loginBinding
-	}{session, user.ID, h.binding(h.web)}
-	if step == "options" || step == "window-options" {
+	var kind string
+	switch step {
+	case "label":
+		return h.labelPasskey(w, r, data, binding)
+	case "list":
+		return h.listPasskeys(w, r, user.ID)
+	case "options", "window-options":
 		prompt := h.web
 		if step == "window-options" {
 			if h.original == nil {
@@ -88,91 +75,14 @@ func (h *handler) passkeyFlow(w http.ResponseWriter, r *http.Request, token, ste
 			return err
 		}
 		return h.issueChallenge(w, r, "backup_proof", sd.Challenge, opts.Response, binding)
-	}
-	if step == "list" {
-		rows, err := h.pool.Query(ctx, `SELECT coalesce(p.created,u.created),p.display_id::text,p.label,p.last_used FROM overline.app_passkeys p JOIN overline.app_users u ON u.id=p.user_id WHERE p.user_id=$1 ORDER BY 1`, user.ID)
-		if err != nil {
-			return err
-		}
-
-		keys, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (object, error) {
-			var display, label string
-			var last *int64
-			var at int64
-			if e := row.Scan(&at, &display, &label, &last); e != nil {
-				return nil, e
-			}
-			item := object{"createdAt": at, "id": display, "label": label}
-			if last != nil {
-				item["lastUsed"] = *last
-			}
-			return item, nil
-		})
-		if err != nil {
-			return err
-		}
-		apihttp.DashboardJSON(w, 200, object{"passkeys": keys})
-		return nil
-	}
-	beginCreate := func() error {
-		// Read after the proof so even a previously unclassified key has its
-		// verified scope. The account limit still counts keys from both sites.
-		rows, err := h.pool.Query(ctx, "SELECT id,coalesce(rp_scope,'') FROM overline.app_passkeys WHERE user_id=$1", user.ID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		target := passkeyScope(h.web)
-		var exclude []protocol.CredentialDescriptor
-		count := 0
-		for rows.Next() {
-			count++
-			var id, scope string
-			if err := rows.Scan(&id, &scope); err != nil {
-				return err
-			}
-			// Saving a native key ends automatic offers, even before its first
-			// sign-in. Explicit backup requests still run the duplicate check.
-			if upgrade && target == "native" && scope == "native" {
-				h.setCookie(w, h.challengeName, "", 0)
-				apihttp.DashboardJSON(w, http.StatusOK, object{"ok": true})
-				return nil
-			}
-			// Keep unknown and self-hosted credentials in the duplicate check.
-			if (target == "native" && scope == "legacy") || (target == "legacy" && scope == "native") {
-				continue
-			}
-			raw, err := base64.RawURLEncoding.DecodeString(id)
-			if err != nil {
-				return err
-			}
-			exclude = append(exclude, protocol.CredentialDescriptor{Type: protocol.PublicKeyCredentialType, CredentialID: raw})
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		if count >= 8 {
-			return fail(409, "Eight passkeys already saved.")
-		}
-		opts, sd, err := h.web.BeginRegistration(user, webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired), webauthn.WithCredentialParameters(algorithms()), webauthn.WithExclusions(exclude))
-		if err != nil {
-			return err
-		}
-		var options any = opts.Response
-		if upgrade {
-			options = object{"ok": true, "upgrade": opts.Response}
-		}
-		return h.issueChallenge(w, r, "backup_create", sd.Challenge, options, binding)
-	}
-
-	if upgrade {
-		return beginCreate()
+	case "register":
+		kind = "backup_proof"
+	case "verify":
+		kind = "backup_create"
+	default:
+		return missing
 	}
 	var issued loginBinding
-	kind := "backup_proof"
-	if step == "verify" {
-		kind = "backup_create"
-	}
 	var challenge string
 	err = h.pool.QueryRow(ctx, `DELETE FROM overline.app_challenges WHERE token_hash=$1 AND kind=$2 AND expires>$3 AND context->>'session'=$4 AND context->>'user'=$5 RETURNING challenge,context`, digest(cookie(r, h.challengeName)), kind, time.Now().UnixMilli(), session, user.ID).Scan(&challenge, &issued)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -202,11 +112,124 @@ func (h *handler) passkeyFlow(w http.ResponseWriter, r *http.Request, token, ste
 		if tag.RowsAffected() != 1 {
 			return fail(409, "Passkey changed. Start again.")
 		}
-		return beginCreate()
+
+		return h.beginBackup(w, r, user, binding, false)
 	}
 	if issued.Window {
 		return fail(400, "Invalid registration request.")
 	}
+
+	return h.saveBackup(w, r, user, session, data, challenge, prompt)
+}
+
+func (h *handler) labelPasskey(w http.ResponseWriter, r *http.Request, data []byte, binding backupBinding) error {
+	ctx := r.Context()
+	var input struct {
+		ID    string
+		Label *string
+	}
+	if json.Unmarshal(data, &input) != nil || input.Label == nil || uuid.Validate(input.ID) != nil || len(input.ID) != 36 {
+		return fail(400, "Choose a passkey and provide its label.")
+	}
+	label := strings.TrimSpace(*input.Label)
+	if utf8.RuneCountInString(label) > 48 || strings.IndexFunc(label, unicode.IsControl) >= 0 {
+		return fail(400, "Use up to 48 characters on one line.")
+	}
+	tag, err := h.pool.Exec(ctx, `UPDATE overline.app_passkeys p SET label=$1
+    WHERE p.user_id=$2 AND p.display_id=$3::uuid AND EXISTS(
+      SELECT 1 FROM overline.app_sessions s JOIN overline.app_users u ON u.id=s.user_id
+      WHERE s.user_id=p.user_id AND s.token_hash=$4 AND s.expires>$5 AND NOT u.suspended)`, label, binding.User, input.ID, binding.Session, time.Now().UnixMilli())
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return fail(404, "Passkey unavailable. Refresh your list.")
+	}
+	apihttp.DashboardJSON(w, 200, object{"ok": true})
+	return nil
+}
+
+func (h *handler) listPasskeys(w http.ResponseWriter, r *http.Request, userID string) error {
+	ctx := r.Context()
+	rows, err := h.pool.Query(ctx, `SELECT coalesce(p.created,u.created),p.display_id::text,p.label,p.last_used FROM overline.app_passkeys p JOIN overline.app_users u ON u.id=p.user_id WHERE p.user_id=$1 ORDER BY 1`, userID)
+	if err != nil {
+		return err
+	}
+
+	keys, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (object, error) {
+		var display, label string
+		var last *int64
+		var at int64
+		if e := row.Scan(&at, &display, &label, &last); e != nil {
+			return nil, e
+		}
+		item := object{"createdAt": at, "id": display, "label": label}
+		if last != nil {
+			item["lastUsed"] = *last
+		}
+		return item, nil
+	})
+	if err != nil {
+		return err
+	}
+	apihttp.DashboardJSON(w, 200, object{"passkeys": keys})
+	return nil
+}
+
+func (h *handler) beginBackup(w http.ResponseWriter, r *http.Request, user account, binding backupBinding, upgrade bool) error {
+	ctx := r.Context()
+	// Read after the proof so even a previously unclassified key has its
+	// verified scope. The account limit still counts keys from both sites.
+	rows, err := h.pool.Query(ctx, "SELECT id,coalesce(rp_scope,'') FROM overline.app_passkeys WHERE user_id=$1", user.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	target := passkeyScope(h.web)
+	var exclude []protocol.CredentialDescriptor
+	count := 0
+	for rows.Next() {
+		count++
+		var id, scope string
+		if err := rows.Scan(&id, &scope); err != nil {
+			return err
+		}
+		// Saving a native key ends automatic offers, even before its first
+		// sign-in. Explicit backup requests still run the duplicate check.
+		if upgrade && target == "native" && scope == "native" {
+			h.setCookie(w, h.challengeName, "", 0)
+			apihttp.DashboardJSON(w, http.StatusOK, object{"ok": true})
+			return nil
+		}
+		// Keep unknown and self-hosted credentials in the duplicate check.
+		if (target == "native" && scope == "legacy") || (target == "legacy" && scope == "native") {
+			continue
+		}
+		raw, err := base64.RawURLEncoding.DecodeString(id)
+		if err != nil {
+			return err
+		}
+		exclude = append(exclude, protocol.CredentialDescriptor{Type: protocol.PublicKeyCredentialType, CredentialID: raw})
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if count >= 8 {
+		return fail(409, "Eight passkeys already saved.")
+	}
+	opts, sd, err := h.web.BeginRegistration(user, webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired), webauthn.WithCredentialParameters(algorithms()), webauthn.WithExclusions(exclude))
+	if err != nil {
+		return err
+	}
+	var options any = opts.Response
+	if upgrade {
+		options = object{"ok": true, "upgrade": opts.Response}
+	}
+	return h.issueChallenge(w, r, "backup_create", sd.Challenge, options, binding)
+}
+
+func (h *handler) saveBackup(w http.ResponseWriter, r *http.Request, user account, session string, data []byte, challenge string, prompt *webauthn.WebAuthn) error {
+	ctx := r.Context()
 	invalid := fail(400, "Backup passkey could not be verified. Start again.")
 	parsed, err := protocol.ParseCredentialCreationResponseBytes(data)
 	if err != nil {

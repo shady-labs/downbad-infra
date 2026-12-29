@@ -249,6 +249,14 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 
 ## Repository structure
 
+| Changing | Start here | Focused check |
+| --- | --- | --- |
+| Host reports and update requests | [Agent routes](internal/agents/http.go) and [report transaction](internal/agents/report.go) | TestAgentRouteBoundaries |
+| Backup passkeys | [Session binding and registration](internal/identity/backup.go) | TestAccountAndAdminLifecycle on disposable PostgreSQL |
+| GitHub setup PRs | [Resume and persist](internal/githubimport/progress.go) and [review and deployment checks](internal/githubimport/rollout.go) | TestResumeReviewedTemplates and TestGitHubImport |
+| Assistant tools | [MCP tool definitions](internal/mcp/tools.go) and [request handling](internal/mcp/server.go) | TestCallAudit |
+| CLI resource commands | [Resource arguments and requests](cmd/downbad/resources.go) | TestCommands |
+
 `internal/features/endpoint` parses reviewed uptime targets. `internal/features/deployment` verifies provider events. Workspace decisions, transactions and creation defaults stay in `internal/features`.
 
 ~~~text

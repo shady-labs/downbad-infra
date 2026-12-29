@@ -120,3 +120,37 @@ func TestSecurityScopes(t *testing.T) {
 		}
 	}
 }
+
+func TestCallAudit(t *testing.T) {
+	for _, tc := range []struct {
+		params, audit string
+		reads         int
+	}{
+		{`{"name":"private-value"}`, "unknown deny denied", 0},
+		{`{"name":"list_servers"}`, "list_servers deny denied", 0},
+		{`{"name":"list_monitors","arguments":{"bad":1}}`, "list_monitors deny denied", 0},
+		{`{"name":"propose_change"}`, "propose_change deny denied", 0},
+		{`{"name":"get_monitor_history","arguments":{"id":"abc"}}`, "get_monitor_history allow success", 1},
+	} {
+		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","method":"tools/call","id":1,"params":`+tc.params+"}"))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		reads, audits := 0, 0
+		ServeWithHooks(w, req, []string{"monitors:read"}, func(out http.ResponseWriter, r *http.Request) {
+			reads++
+			if r.Method != "GET" || r.URL.RequestURI() != "/v1/monitors/abc/analytics?range=24h" {
+				t.Fatal("unexpected read", r.Method, r.URL)
+			}
+			fmt.Fprint(out, `{"items":[]}`)
+		}, Hooks{Audit: func(name, decision, outcome string) error {
+			audits++
+			if got := strings.Join([]string{name, decision, outcome}, " "); got != tc.audit {
+				t.Errorf("audit %q, want %q", got, tc.audit)
+			}
+			return fmt.Errorf("audit unavailable")
+		}})
+		if reads != tc.reads || audits != 1 || w.Code != 503 || w.Body.Len() != 0 {
+			t.Errorf("%s: %d reads, %d audits, status %d, body %q", tc.params, reads, audits, w.Code, w.Body.String())
+		}
+	}
+}

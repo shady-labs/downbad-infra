@@ -69,7 +69,7 @@ func TestBrowserGrantAndStdio(t *testing.T) {
 		t.Fatal("unsafe login output")
 	}
 	c.token = ""
-	if c.loadKey() == nil {
+	if c.loadCredential("") == nil {
 		t.Fatal("assistant credential visible to CLI")
 	}
 	c.token = "dbk_" + strings.Repeat("X", 43)
