@@ -26,11 +26,11 @@
 
 **Security inventory** · [Register one authorized asset](docs/security-inventory.md) without creating an uptime monitor. The API and source-built CLI calculate fresh coverage across applicable enabled checks and show pending, stale, disabled and unsupported checks separately. No collector is enabled.
 
-The [agent installer](https://pninefive.xyz/install.sh) serves signed v1.6.0. Existing hosts keep their identity and update policy.
+The [agent installer](https://pninefive.xyz/install.sh) serves signed v1.6.1. Existing hosts keep their identity and update policy.
 
-The [shell and Windows installers](https://pninefive.xyz/docs#cli) select the [attested CLI v1.1.5](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.5). The previous executable is saved on upgrade.
+The [shell and Windows installers](https://pninefive.xyz/docs#cli) select the [attested CLI v1.1.6](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.6). The previous executable is saved on upgrade.
 
-CLI v1.1.5 uses [pninefive.xyz](https://pninefive.xyz) for new sign-ins. The command remains `downbad`. Existing saved CLI and MCP sessions stay bound to their original host.
+CLI v1.1.6 uses [pninefive.xyz](https://pninefive.xyz) for new sign-ins. The command remains `downbad`. Existing saved CLI and MCP sessions stay bound to their original host.
 
 The CLI command remains `downbad`. The MCP server keeps its `down-bad` identifier. Token formats, signed installer files and authorization rules stay unchanged. See [Epic #116](https://github.com/shady-labs/downbad-interface/issues/116) for rollout details.
 
@@ -86,7 +86,7 @@ Migration 024 adds the stop proof digest and stop time. The dashboard receives t
 
 In **Alerts → Create alert → Email**, add verified recipients, choose individual servers or uptime monitors, and configure thresholds, cooldown and recovery. The Go worker handles Brevo delivery separately from webhooks. The [operator guide](docs/email-alerts.md) covers production activation, limits, consent, testing and rollback. Email is disabled without sender settings. No new agent, CLI, MCP or bearer API access is required.
 
-The bundled installer and stable update manifest track [agent v1.6.0](https://github.com/shady-labs/downbad-agent/releases/tag/v1.6.0). During a new enrollment the agent can propose the approved public endpoint for review. An update alone never adds a monitor. To add one to a reporting server use **Add uptime check**.
+The bundled installer and stable update manifest track [agent v1.6.1](https://github.com/shady-labs/downbad-agent/releases/tag/v1.6.1). During a new enrollment the agent can propose the approved public endpoint for review. An update alone never adds a monitor. To add one to a reporting server use **Add uptime check**.
 
 God Mode can manage email rules in the workspace being visited. The API logs write requests before dispatch and requires each recipient to verify their own address.
 
@@ -106,7 +106,7 @@ New checks are due immediately, then run every two minutes in self-serve workspa
 
 ### CLI releases
 
-The [shell and PowerShell installers](docs/cli.md) select [CLI v1.1.5](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.5). Rerun the installer to upgrade an existing CLI, then check `downbad version`. No agent reinstall or new sign-in is required for this update. The MCP bridge now distinguishes invalid credentials from permission errors, throttling and temporary failures.
+The [shell and PowerShell installers](docs/cli.md) select [CLI v1.1.6](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.6). Rerun the installer to upgrade an existing CLI, then check `downbad version`. No agent reinstall or new sign-in is required for this update. The MCP bridge now distinguishes invalid credentials from permission errors, throttling and temporary failures.
 
 [VERSION](internal/cliinstall/VERSION) selects the next CLI build. [SERVED_VERSION](internal/cliinstall/SERVED_VERSION) controls both hosted installers and their availability checks. Only promote a version after [release verification](docs/cli.md#verified-installation-and-recovery). Existing CLI installations never update automatically.
 
@@ -188,7 +188,7 @@ Radar windows include an `until` Unix millisecond timestamp and sparse `buckets`
 
 Authenticated monitor list and detail reads include `visibility` as `private`, `status`, `radar` or `both`. The stored `published` flag selects status page membership. Disabling the page hides both public surfaces. Pausing a monitor removes it from radar. Allow for the public feed cache when changing visibility.
 
-This repository owns the API, background worker, Supabase migrations and agent ingestion. [downbad-agent](https://github.com/shady-labs/downbad-agent) owns the Linux, Windows and macOS clients and installer packaging. The [web repository](https://github.com/shady-labs/downbad-interface) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. The Go 1.27.5 API embeds the unmodified signed [v1.6.0 Linux installer](https://github.com/shady-labs/downbad-agent/releases/tag/v1.6.0). The agent release controls its Docker build independently. The signature and digest test pins the reviewed script. On new hosts the v1.6.0 installer schedules signed stable updates. Linux shell setup needs OpenSSL 3 to verify the host helper and user systemd or cron to schedule it. If scheduling fails, monitoring continues. Set DOWNBAD_AUTO_UPDATE=0 on the installer to opt out locally. See [agent updates](https://github.com/shady-labs/downbad-agent/blob/v1.6.0/README.md#agent-updates) for manual controls and removal. Existing desktop commands still download verified assets from [GitHub Releases](https://github.com/shady-labs/downbad-agent/releases).
+This repository owns the API, background worker, Supabase migrations and agent ingestion. [downbad-agent](https://github.com/shady-labs/downbad-agent) owns the Linux, Windows and macOS clients and installer packaging. The [web repository](https://github.com/shady-labs/downbad-interface) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. The Go 1.27.5 API embeds the unmodified signed [v1.6.1 Linux installer](https://github.com/shady-labs/downbad-agent/releases/tag/v1.6.1). The agent release controls its Docker build independently. The signature and digest test pins the reviewed script. On new hosts the v1.6.1 installer schedules signed stable updates. Linux shell setup needs OpenSSL 3 to verify the host helper and user systemd or cron to schedule it. If scheduling fails, monitoring continues. Set DOWNBAD_AUTO_UPDATE=0 on the installer to opt out locally. See [agent updates](https://github.com/shady-labs/downbad-agent/blob/v1.6.1/README.md#agent-updates) for manual controls and removal. Existing desktop commands still download verified assets from [GitHub Releases](https://github.com/shady-labs/downbad-agent/releases).
 
 ## Go API and worker
 
