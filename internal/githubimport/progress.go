@@ -193,7 +193,11 @@ func (s *session) advance(j *job, r Repo, manual bool) error {
 	if time.Now().UnixMilli()-j.Started > 7*24*3600000 {
 		return ErrChanged
 	}
-	files, diff, err := Template(j.Service)
+	files, diff, err := proposal(r.ID, j.Base, j.Service)
+	marked := err == nil && hash(diff) == j.Patch
+	if !marked {
+		files, diff, err = Template(j.Service)
+	}
 	legacy := err == nil && hash(diff) != j.Patch
 	if legacy {
 		files, diff, err = renderTemplate(j.Service, originalHandler, originalTest)
@@ -272,30 +276,42 @@ func (s *session) advance(j *job, r Repo, manual bool) error {
 		if d.Build == "" && origin(d.URL) != origin(j.Target) {
 			return ErrChanged
 		}
-	default:
-		// GitHub may report the merge before Vercel announces its deployment.
-		if !manual && time.Since(time.UnixMilli(j.MergedAt)) < 2*time.Minute {
-			j.State = "deployment"
-			return nil
-		}
-		if !manual {
-			j.State = "manual"
-			return nil
-		}
 	}
-	ok, build := s.check(s.ctx, j.Target)
-	// No redirect or request to a URL supplied by GitHub. During alias
-	// propagation the reviewed endpoint can still serve a previous build.
-	if d.Build != "" && (!ok || build != d.Build) && !(legacy && manual && ok && build == "") {
+	// Check only the stable, member-approved URL. Events are optional. A
+	// deployment failure or a pending rollout above always takes precedence.
+	ok, build, marker := s.check(s.ctx, j.Target)
+	expected := setupMarker(r.ID, j.Base, j.Service)
+	match := marked && ok && (marker == expected || marker == hash(expected+":"+j.Merge))
+	if marked && marker != "" && !match {
 		j.State = "deployment"
-		if legacy {
-			j.State = "manual"
+		return nil
+	}
+	if d.Build != "" && build != d.Build {
+		// With system variables off only the per-proposal marker is available.
+		markerOnly := match && marker == expected && build == ""
+		oldReview := legacy && manual && ok && build == ""
+		if !markerOnly && !oldReview {
+			j.State = "deployment"
+			if legacy {
+				j.State = "manual"
+			}
+			return nil
+		}
+	}
+	if !ok || d.State == "" && !match && !manual {
+		j.State = "manual"
+		if time.Since(time.UnixMilli(j.MergedAt)) < 2*time.Minute {
+			j.State = "deployment"
 		}
 		return nil
 	}
-	if !ok {
-		j.State = "manual"
-		return nil
+	// The merge can be superseded while the public request is in flight.
+	head, e = s.Head(s.ctx, r)
+	if e != nil {
+		return e
+	}
+	if head != j.Merge {
+		return ErrChanged
 	}
 	fresh, e := s.Repository(s.ctx, s.cred, j.Installation, j.Repo)
 	if e != nil {

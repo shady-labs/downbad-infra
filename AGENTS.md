@@ -2,6 +2,8 @@
 
 ## GitHub service imports
 
+Test public enrollment with an ordinary member, a nonmember and two separate workspaces. A public installation never grants pninefive account or workspace access. Exercise generated routes with both Vercel system variables and GitHub deployment records absent. Preserve earlier approved template bytes, reject temporary targets and verify the first scheduled reading separately.
+
 Keep GitHub user authorization bound to the initiating dashboard session and workspace. Recheck access before writes. Webhooks only schedule fresh provider reads. Preserve per-repo tokens, explicit diff approval and a verified production endpoint before activating generated routes. Run the TLS database suite and follow the [pilot runbook](docs/github-import.md). Use disposable fixtures. Never publish private project data, tokens or callback URLs as evidence.
 
 ## Community probes

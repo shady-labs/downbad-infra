@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Open GitHub import to signed-in workspace members. Verify the reviewed Next.js health route at the permanent URL without Vercel tokens, environment changes or deployment reporting.
+
 - Detect native Vercel production deployments on GitHub and match the merged build at the approved URL. Keep previously reviewed PRs intact.
 
 - Add opt-in GitHub App authorization, service discovery, reviewed Next.js PRs and deployment checks. Record the first monitor reading separately from setup.

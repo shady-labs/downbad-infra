@@ -242,7 +242,7 @@ func TestProviderBoundedSourceAndErrors(t *testing.T) {
 }
 
 func TestProviderPullRetryAndTamper(t *testing.T) {
-	files, _, err := Template(Service{Framework: "Next.js (src/app)", Root: "web", Route: healthPath, Kind: "pr"})
+	files, _, err := proposal(sampleRepo().ID, testBase, Service{Framework: "Next.js (src/app)", Root: "web", Route: healthPath, Kind: "pr"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,10 +423,10 @@ func TestProviderProductionOnly(t *testing.T) {
 	check("pending")
 	state = "success"
 	env = "Preview"
-	check("")
+	check("pending")
 	env = "Production"
 	target = "https://example.com/?token=private"
-	check("")
+	check("pending")
 }
 
 func TestInstallationExpiryPreservesUserGrant(t *testing.T) {

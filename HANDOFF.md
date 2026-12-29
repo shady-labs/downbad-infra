@@ -1,10 +1,12 @@
 # pninefive API handoff
 
-## Vercel detection · 29 Dec 2026 UTC
+## Public GitHub import · 29 Dec 2026 UTC
 
-[GitHub import #122](https://github.com/shady-labs/downbad-interface/issues/122) · [Fixture #2](https://github.com/shady-labs/pninefive-import-fixture/pull/2) confirmed native Vercel reporting. [Fixture #3](https://github.com/shady-labs/pninefive-import-fixture/pull/3) served the new build fingerprint. Replaying the real deployment records in disposable TLS Postgres rejected the preview, verified the live production URL and produced a first worker HTTP 200. The existing hosted monitor stayed in place. No manual deployment record or second project was needed for this rehearsal. Go vet, the preview build, TLS PostgreSQL race suite and previous API compatibility checks passed.
+[Interface #122](https://github.com/shady-labs/downbad-interface/issues/122) · [GitHub App](https://github.com/apps/pninefive-monitoring) is publicly listed. Existing installation scope stays selected. Each member authorizes their own GitHub account and approves a production target and any diff. Earlier pilot limits below are historical.
 
-Ship the API before the dashboard. Verify both deployments on #122. Keep the pilot restricted. [Operator steps and rollback](docs/github-import.md#vercel-production-detection). No migration, additional permissions or binary release. Use the newest production deployment only. If several Vercel projects share a revision, a different build must leave setup waiting. Test a fresh user-approved import before broad rollout.
+[Fixture #4](https://github.com/shady-labs/pninefive-import-fixture/pull/4) served the reviewed bytes without GitHub deployment records. Rehearsed with system variables off and on, then restored the fixture settings. In disposable TLS Postgres, simulated GitHub consent and PR state, matched the live route and recorded a real worker HTTP 200 twice in separate runs. No second production monitor or external account was created. Watch first external installs for organization approval delays, GitHub quota, duplicate jobs and time to first reading.
+
+Set `PNINEFIVE_GITHUB_WORKSPACES` to a standalone `*` for the production build. Verify API and worker before shipping the web PR. [Rollback and operator guide](docs/github-import.md) covers switching back to named workspaces. Preserve the master enable flag, token encryption key and all existing connections. No schema change or binary release.
 
 ## GitHub import pilot · 29 Dec 2026 UTC
 

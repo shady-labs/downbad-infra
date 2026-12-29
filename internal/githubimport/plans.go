@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -131,9 +132,13 @@ func (s *session) dispatch(in input) (any, error) {
 		return s.resume(in)
 	}
 }
+
+// Vercel branch and per-build aliases must never become a production target.
+var temporaryVercel = regexp.MustCompile(`(?i)(-git-|-[a-z0-9]{9}-)[a-z0-9-]+[.]vercel[.]app[.]?$`)
+
 func origin(raw string) string {
 	u, e := url.Parse(raw)
-	if e != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !features.ValidCoverageTarget("https://"+u.Host+"/") {
+	if e != nil || temporaryVercel.MatchString(u.Hostname()) || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !features.ValidCoverageTarget("https://"+u.Host+"/") {
 		return ""
 	}
 	return "https://" + u.Host
@@ -191,7 +196,7 @@ func (s *session) review(in input, repo Repo, service Service) (any, error) {
 		if !repo.Write {
 			return nil, ErrAccess
 		}
-		_, diff, e = Template(service)
+		_, diff, e = proposal(repo.ID, in.SHA, service)
 		if e != nil {
 			return nil, e
 		}

@@ -31,7 +31,7 @@ type config struct {
 	cipher        cipher.AEAD
 	webhook, slug string
 	allowed       []string
-	check         func(context.Context, string) (bool, string)
+	check         func(context.Context, string) (bool, string, string)
 }
 
 func configured() config {
@@ -57,8 +57,13 @@ func configured() config {
 	}
 	return config{provider, seal, env("WEBHOOK_SECRET"), env("APP_SLUG"), strings.Split(env("WORKSPACES"), ","), network.TemplateHealth}
 }
+
+// Only an explicit, standalone wildcard opts into all member workspaces.
+func (c config) allWorkspaces() bool {
+	return len(c.allowed) == 1 && c.allowed[0] == "*"
+}
 func (c config) enabled(workspace string) bool {
-	return c.Provider != nil && workspace != "" && slices.Contains(c.allowed, workspace)
+	return c.Provider != nil && workspace != "" && (c.allWorkspaces() || slices.Contains(c.allowed, workspace))
 }
 
 type input struct {

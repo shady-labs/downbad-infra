@@ -74,7 +74,7 @@ func TestGitHubImport(t *testing.T) {
 	}
 	defer store.Close()
 	pool := store.Pool()
-	for _, path := range []string{"existing", "merged", "denied", "closed", "changed", "manual", "conflict", "disconnect", "revoked", "retry", "vercel"} {
+	for _, path := range []string{"existing", "merged", "denied", "closed", "changed", "manual", "conflict", "disconnect", "revoked", "retry", "vercel", "default", "vars-off", "public"} {
 		t.Run(path, func(t *testing.T) {
 			slug := "gh-" + uuid.NewString()[:12]
 			sql := func(q string, args ...any) {
@@ -94,8 +94,11 @@ func TestGitHubImport(t *testing.T) {
 			block, _ := aes.NewCipher(make([]byte, 32))
 			seal, _ := cipher.NewGCMWithRandomNonce(block)
 			const target = "https://store.example.com/api/health"
-			build := ""
-			c := config{Provider: f, cipher: seal, slug: "pninefive-test", allowed: []string{slug}, webhook: strings.Repeat("k", 48), check: func(_ context.Context, v string) (bool, string) { return v == target, build }}
+			build, marker := "", ""
+			c := config{Provider: f, cipher: seal, slug: "pninefive-test", allowed: []string{slug}, webhook: strings.Repeat("k", 48), check: func(_ context.Context, v string) (bool, string, string) { return v == target, build, marker }}
+			if path == "public" {
+				c.allowed = []string{"*"}
+			}
 			call := func(in input, want error) any {
 				t.Helper()
 				v, e := c.run(ctx, pool, slug, slug, "browser", in)
@@ -112,11 +115,29 @@ func TestGitHubImport(t *testing.T) {
 			if _, e := c.run(ctx, pool, slug, "other", "browser", callback); e == nil {
 				t.Fatal("accepted other user")
 			}
-			if _, e := c.run(ctx, pool, "other", slug, "browser", callback); e != disabled {
-				t.Fatal("accepted wrong workspace")
+			// Public availability still requires real workspace membership.
+			wrongWorkspace := disabled
+			if path == "public" {
+				wrongWorkspace = conflict
+			}
+			if _, e := c.run(ctx, pool, "other", slug, "browser", callback); e != wrongWorkspace {
+				t.Fatalf("wrong workspace: got %v, want %v", e, wrongWorkspace)
 			}
 			call(callback, nil)
 			call(callback, ErrExpired)
+			if path == "public" {
+				other := slug + "-two"
+				sql("INSERT INTO overline.workspaces(slug,name,token_hash,created,self_serve) VALUES($2,$2,$1||'-two',0,true)", other)
+				defer sql("DELETE FROM overline.workspaces WHERE slug=$2 AND name=$2 AND token_hash=$1||'-two'", other)
+				sql("INSERT INTO overline.app_members(user_id,workspace,joined) VALUES($1,$2,0)", other)
+				result, e := c.run(ctx, pool, other, slug, "browser", input{Action: "status"})
+				if e != nil || result.(object)["connected"] != false || result.(object)["enabled"] != true {
+					t.Fatal("inherited other workspace connection", e)
+				}
+				if _, e = c.run(ctx, pool, other, slug, "browser", callback); e != ErrExpired {
+					t.Fatal("cross-workspace callback", e)
+				}
+			}
 			var encrypted []byte
 			if e := pool.QueryRow(ctx, "SELECT credentials FROM overline.github_connections WHERE workspace=$1", slug).Scan(&encrypted); e != nil || strings.Contains(string(encrypted), "private-user") {
 				t.Fatal("credential storage")
@@ -200,7 +221,21 @@ func TestGitHubImport(t *testing.T) {
 				f.head = testHead
 				f.deployment = Deployment{ID: 7, State: "pending"}
 				expect("refresh", "deployment")
-				if path == "manual" {
+				if path == "default" || path == "vars-off" || path == "public" {
+					f.deployment = Deployment{}
+					if path == "vars-off" {
+						f.deployment = Deployment{ID: 9, State: "success", Build: hash("current")}
+					}
+					expected := setupMarker(f.repo.ID, testBase, Service{Root: "apps/store", Framework: "Next.js"})
+					marker = hash(expected + ":old")
+					expect("refresh", "deployment")
+					marker = expected
+					if path == "default" {
+						marker = hash(expected + ":" + testHead)
+						build = hash("current")
+					}
+					expect("refresh", "checking")
+				} else if path == "manual" {
 					f.deployment = Deployment{}
 					expect("refresh", "deployment")
 					sql("UPDATE overline.github_imports SET plan=jsonb_set(plan,'{MergedAt}','1') WHERE workspace=$1")
@@ -260,7 +295,7 @@ func TestGitHubImport(t *testing.T) {
 		})
 	}
 	secret := strings.Repeat("a", 40)
-	c := config{Provider: &fakeApp{}, webhook: secret, allowed: []string{"sample"}}
+	c := config{Provider: &fakeApp{}, webhook: secret, allowed: []string{"*"}}
 	body := "{\"installation\":{\"id\":4},\"action\":\"created\",\"nonce\":\"" + uuid.NewString() + "\"}"
 	send := func(delivery, content string) int {
 		h := hmac.New(sha256.New, []byte(secret))

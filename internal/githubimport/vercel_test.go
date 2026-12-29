@@ -73,3 +73,41 @@ func TestReviewedOriginalTemplate(t *testing.T) {
 		t.Fatal("accepted mixed template")
 	}
 }
+
+func TestAllWorkspacesOptIn(t *testing.T) {
+	c := config{Provider: &fakeApp{}}
+	for _, set := range [][]string{nil, {""}, {"pilot", "*"}, {" *"}, {"pilot"}} {
+		c.allowed = set
+		if c.enabled("member") {
+			t.Fatal("unintended public rollout", set)
+		}
+	}
+	c.allowed = []string{"*"}
+	if !c.enabled("member") || c.enabled("") {
+		t.Fatal("wildcard did not require a workspace")
+	}
+	c.Provider = nil
+	if c.enabled("member") {
+		t.Fatal("unconfigured provider")
+	}
+}
+func TestSetupMarkerAndPreview(t *testing.T) {
+	s := Service{Root: ".", Framework: "Next.js", Route: healthPath, Kind: "pr"}
+	r := sampleRepo()
+	files, _, err := proposal(r.ID, testBase, s)
+	if err != nil || !validPlan(r, testBase, testBranch, files) || validPlan(r, testHead, testBranch, files) {
+		t.Fatal("proposal binding", err)
+	}
+	r.ID++
+	if validPlan(r, testBase, testBranch, files) {
+		t.Fatal("accepted other repository")
+	}
+	for _, u := range []string{"https://site-git-feature-team.vercel.app", "https://site-1abcdef23-team.vercel.app", "https://site-git-main-team.vercel.app."} {
+		if origin(u) != "" {
+			t.Fatal("temporary Vercel URL", u)
+		}
+	}
+	if origin("https://site.vercel.app/api/health") != "https://site.vercel.app" {
+		t.Fatal("stable alias")
+	}
+}

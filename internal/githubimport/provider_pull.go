@@ -28,7 +28,10 @@ func validPlan(repo Repo, base, branch string, files []File) bool {
 			prefix = "."
 		}
 		service := Service{Root: prefix, Framework: framework, Kind: "pr", Route: healthPath}
-		expected, _, err := Template(service)
+		expected, _, err := proposal(repo.ID, base, service)
+		if err == nil && files[0].Content == healthHandler {
+			expected, _, err = Template(service)
+		}
 		if err == nil && files[0].Content == originalHandler {
 			expected, _, err = renderTemplate(service, originalHandler, originalTest)
 		}
