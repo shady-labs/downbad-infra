@@ -63,7 +63,7 @@ func TestBaselineWebsiteDifferences(t *testing.T) {
 		if before.normalize(tc.rule) != tc.category || now.normalize(tc.rule) != tc.category {
 			t.Fatal("wrong category", tc.rule)
 		}
-		if got := now.differences(before); !slices.Equal(got, []string{tc.change}) {
+		if got := now.differences(before, "website", tc.rule); !slices.Equal(got, []string{tc.change}) {
 			t.Fatal(tc.rule, got)
 		}
 		if b, err := json.Marshal(now); err != nil || strings.Contains(string(b), "private") {
@@ -74,5 +74,19 @@ func TestBaselineWebsiteDifferences(t *testing.T) {
 		if r.normalize("dns-change") != "" {
 			t.Fatal("missing fingerprint")
 		}
+	}
+}
+
+func TestBaselineDNSVerdict(t *testing.T) {
+	approved := baselineReading{Outcome: "fail", Version: "v1", fingerprint: "same"}
+	next := approved
+	next.Outcome = "pass"
+	if got := next.differences(approved, "website", "dns-change"); !slices.Equal(got, []string{"outcome"}) {
+		t.Fatal("external verdict lost", got)
+	}
+	next.Version = "v2"
+	next.fingerprint = "different"
+	if got := next.differences(approved, "uptime:iad1", "dns-change"); !slices.Equal(got, []string{"ruleVersion", "fingerprint"}) {
+		t.Fatal("managed DNS drift", got)
 	}
 }

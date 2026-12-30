@@ -3,11 +3,11 @@ package features
 import (
 	"encoding/json"
 	"errors"
-	"regexp"
 	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/shady-labs/cockblock-api/internal/website"
 )
 
 // Inventory contains check timing metadata only. A result may have failed.
@@ -78,8 +78,6 @@ func inventoryCoverage(items []inventoryAsset, now int64) assetCoverage {
 	return out
 }
 
-var assetLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@ -]{0,252}$`)
-
 func inventoryTime(v *input, field string, now int64) *int64 {
 	if v.values[field] == nil {
 		return nil
@@ -118,7 +116,7 @@ func parseAsset(values object, now int64) (inventoryAsset, error) {
 	if v.err != nil {
 		return a, v.err
 	}
-	if !assetLabel.MatchString(a.Name) || !assetLabel.MatchString(a.Owner) || !environmentName.MatchString(a.Environment) || !environmentName.MatchString(a.Source) || !environmentName.MatchString(a.SourceID) {
+	if !website.ValidLabel(a.Name) || !website.ValidLabel(a.Owner) || !environmentName.MatchString(a.Environment) || !environmentName.MatchString(a.Source) || !environmentName.MatchString(a.SourceID) {
 		return a, bad("Use simple asset and owner labels and stable environment, source and source ID identifiers.")
 	}
 	raw, ok := values["checks"].([]any)
@@ -168,7 +166,10 @@ func (q *request) assets() (result, error) {
 	switch q.method {
 	case "GET":
 		rows, err := q.tx.Query(q.ctx, `SELECT id,kind,name,environment,source,source_id,owner,last_observed_at,checks
-            FROM overline.security_assets WHERE workspace=$1 ORDER BY environment,source,source_id`, q.slug)
+            FROM overline.security_assets a WHERE workspace=$1 AND
+  (source NOT LIKE 'uptime:%' OR EXISTS (SELECT FROM overline.monitors m WHERE m.workspace=a.workspace
+    AND m.website_revision=a.id AND NOT m.paused AND m.website_enabled))
+  ORDER BY environment,source,source_id`, q.slug)
 		if err != nil {
 			return result{}, err
 		}
@@ -203,7 +204,7 @@ func (q *request) saveAsset(a inventoryAsset) (result, error) {
 	}
 	var full bool
 	err := q.row(`SELECT count(*) >= 250 AND NOT coalesce(bool_or(environment=$2 AND source=$3 AND source_id=$4),false)
-        FROM overline.security_assets WHERE workspace=$1`, a.Environment, a.Source, a.SourceID).Scan(&full)
+        FROM overline.security_assets WHERE workspace=$1 AND source NOT LIKE 'uptime:%'`, a.Environment, a.Source, a.SourceID).Scan(&full)
 	if err != nil {
 		return result{}, err
 	}

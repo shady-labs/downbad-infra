@@ -18,7 +18,7 @@ func TestSignedProbe(t *testing.T) {
 		server := httptest.NewTLSServer(Handler(region, key))
 		defer server.Close()
 		p := peer{server.URL + path, key}
-		j := job{rand.Text(), region, "http://127.0.0.1", time.Now().UnixMilli(), 2, 500}
+		j := job{ID: rand.Text(), Region: region, Target: "http://127.0.0.1", Issued: time.Now().UnixMilli(), Timeout: 2, Slow: 500}
 		gap := func(p peer, j job) {
 			t.Helper()
 			if r := p.send(t.Context(), server.Client(), j); r.State != "" {
@@ -124,7 +124,7 @@ func TestTargetFailureRequiresValidReceipt(t *testing.T) {
 			w.WriteHeader(rec.Code)
 			w.Write(rec.Body.Bytes())
 		}))
-		j := job{rand.Text(), "bom1", "https://example.org", time.Now().UnixMilli(), 2, 500}
+		j := job{ID: rand.Text(), Region: "bom1", Target: "https://example.org", Issued: time.Now().UnixMilli(), Timeout: 2, Slow: 500}
 		r := peer{server.URL + path, key}.send(t.Context(), server.Client(), j)
 		server.Close()
 		if proof == "valid" {

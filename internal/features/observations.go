@@ -97,7 +97,7 @@ func (q *request) observations(keyID string) (result, error) {
 	err = q.row(`SELECT a.checks FROM overline.security_assets a
       JOIN overline.developer_keys k ON k.workspace=a.workspace AND k.observation_asset_id=a.id
       JOIN overline.app_users u ON u.id=k.issuer
-      WHERE a.workspace=$1 AND a.id=$2 AND k.id=$3 AND k.revoked IS NULL AND k.expires>$4 AND NOT u.suspended
+      WHERE a.workspace=$1 AND a.id=$2 AND a.source NOT LIKE 'uptime:%' AND k.id=$3 AND k.revoked IS NULL AND k.expires>$4 AND NOT u.suspended
       FOR UPDATE OF a FOR SHARE OF k,u`, e.AssetID, keyID, now).Scan(&checks)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return result{}, &Error{403, "Source is not authorized for this asset."}
@@ -143,6 +143,10 @@ func (q *request) observations(keyID string) (result, error) {
 // Read-time state is shared by history and coverage. Never reactivate old
 // evidence just because a disconnected source has been issued a new key.
 const observationState = `CASE WHEN o.outcome='gap' THEN 'gap'
+    WHEN o.writer_id='uptime' THEN CASE
+      WHEN NOT EXISTS (SELECT FROM overline.monitors sm WHERE sm.workspace=o.workspace
+          AND sm.website_revision=o.asset_id AND sm.website_enabled AND NOT sm.paused) THEN 'disconnected'
+      WHEN o.expires_at<=$2 THEN 'expired' ELSE 'available' END
     WHEN k.id IS NULL OR k.revoked IS NOT NULL OR k.expires<= $2 OR u.suspended THEN 'disconnected'
     WHEN o.expires_at<= $2 THEN 'expired' ELSE 'available' END`
 

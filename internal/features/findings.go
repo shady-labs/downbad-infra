@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/shady-labs/cockblock-api/internal/website"
 )
 
 // An exception is effective only until its deadline. Reads don't need a
@@ -104,7 +106,7 @@ func parseFindingChange(values object, now int64) (findingChange, error) {
 	switch c.action {
 	case "assign":
 		owner, problem := Text(values["owner"], "owner", 80, false)
-		if problem != nil || !assetLabel.MatchString(owner) || len(values) != 2 {
+		if problem != nil || !website.ValidLabel(owner) || len(values) != 2 {
 			return c, bad("Supply one owner label.")
 		}
 		c.owner = owner
@@ -127,6 +129,15 @@ func parseFindingChange(values object, now int64) (findingChange, error) {
 }
 
 func (q *request) changeFinding(id, actor string) (result, error) {
+	// A manual reopening can enqueue a new delivery. Serialize with monitor
+	// edits before taking the finding lock, as the website worker does.
+	if q.values["action"] == "reopen" {
+		if err := q.exec(`SELECT FROM overline.monitors m
+			JOIN overline.security_findings f ON f.workspace=m.workspace AND f.asset_id=m.website_revision
+			WHERE f.workspace=$1 AND f.id=$2 FOR SHARE OF m`, id); err != nil {
+			return result{}, err
+		}
+	}
 	var status, owner, reason string
 	var until, revision int64
 	err := q.row(`SELECT status,owner,coalesce(exception_reason,''),coalesce(exception_until,0),revision

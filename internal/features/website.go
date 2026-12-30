@@ -3,10 +3,11 @@ package features
 import (
 	"encoding/json"
 	"regexp"
+	"strings"
 	"time"
-)
 
-const websiteWarningDays = 30
+	"github.com/shady-labs/cockblock-api/internal/website"
+)
 
 var websiteDigest = regexp.MustCompile("^[a-f0-9]{64}$")
 
@@ -58,21 +59,21 @@ func parseWebsite(values object, now int64) (websiteMeasurement, error) {
 		if until == nil {
 			return m, invalid
 		}
-		pass = *until > *at+websiteWarningDays*86400000
+		pass = website.Validity(*at, *until)
 		m.facts = object{"validUntil": *until}
 	case "https-settings":
 		if !inventoryFields(facts, "tls") {
 			return m, invalid
 		}
 		tls := f.choice("tls", facts["tls"], "none", "1.0", "1.1", "1.2", "1.3")
-		pass = tls == "1.2" || tls == "1.3"
+		pass = website.SecureTLS(tls)
 		m.facts = object{"tls": tls}
 	case "response-headers":
 		if !inventoryFields(facts, "hsts", "csp", "noSniff") {
 			return m, invalid
 		}
 		hsts, csp, nosniff := f.boolean("hsts", nil), f.boolean("csp", nil), f.boolean("noSniff", nil)
-		pass = hsts && csp && nosniff
+		pass = website.HeadersPresent(hsts, csp, nosniff)
 		m.facts = object{"hsts": hsts, "csp": csp, "noSniff": nosniff}
 	case "dns-change", "content-change":
 		expected, _ := facts["expected"].(string)
@@ -174,5 +175,5 @@ func (q *request) websiteHistory(asset string, now int64) (result, error) {
 	if err != nil {
 		return result{}, err
 	}
-	return ok(object{"asset": source, "items": items, "asOf": now, "limits": object{"expiryWarningDays": websiteWarningDays, "minimumTLS": "1.2", "headerPresenceOnly": true, "maximumResults": 100, "sourceReported": true}}), nil
+	return ok(object{"asset": source, "items": items, "asOf": now, "limits": object{"expiryWarningDays": website.WarningDays, "minimumTLS": "1.2", "headerPresenceOnly": true, "maximumResults": 100, "sourceReported": !strings.HasPrefix(source["source"].(string), "uptime:")}}), nil
 }

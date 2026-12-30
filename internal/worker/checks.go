@@ -24,10 +24,15 @@ type monitor struct {
 	Failures                         int
 	State, Lease, Region             string
 	LeaseUntil                       int64
+	WebsiteID, WebsiteSalt           string
+	WebsiteEnabled                   bool
+	WebsiteStart                     int64
 }
 
 const monitorFields = `m.workspace,m.id,m.name,m.kind,m.target,m.period,m.timeout,m.slow,m.threshold,
-m.published,m.paused,m.created,m.due,m.heartbeat,m.failures,m.state,COALESCE(m.lease,''),m.region,COALESCE(m.lease_until,0)`
+m.published,m.paused,m.created,m.due,m.heartbeat,m.failures,m.state,COALESCE(m.lease,''),m.region,COALESCE(m.lease_until,0),
+COALESCE(m.website_revision,''),COALESCE(m.website_salt::text,''),m.website_enabled,
+coalesce((SELECT value FROM overline.runtime WHERE key='website_security_start'),-1)`
 
 func (w *Worker) claimMonitors(ctx context.Context, workspace string, now time.Time, limit int, active ...string) ([]monitor, error) {
 	rows, err := w.pool.Query(ctx, `WITH ready AS (
@@ -35,7 +40,10 @@ func (w *Worker) claimMonitors(ctx context.Context, workspace string, now time.T
   WHERE workspace=$1 AND NOT paused AND due<=$2 AND (lease_until IS NULL OR lease_until<=$2)
   AND NOT (id=ANY(COALESCE($6::text[], '{}'::text[])))
   ORDER BY due,id LIMIT $3 FOR UPDATE SKIP LOCKED
- ) UPDATE overline.monitors m SET lease=$4,lease_until=$5 FROM ready
+ ) UPDATE overline.monitors m SET lease=$4,lease_until=$5,
+  website_revision=CASE WHEN m.kind='http' AND m.website_enabled THEN coalesce(m.website_revision,gen_random_uuid()::text) ELSE m.website_revision END,
+  website_salt=CASE WHEN m.kind='http' AND m.website_enabled THEN coalesce(m.website_salt,gen_random_uuid()) ELSE m.website_salt END
+ FROM ready
  WHERE m.workspace=$1 AND m.id=ready.id RETURNING `+monitorFields,
 		workspace, now.UnixMilli(), limit, rand.Text(), now.Add(90*time.Second).UnixMilli(), active)
 	if err != nil {
@@ -121,7 +129,8 @@ func same[T comparable](a, b *T) bool { return a == b || (a != nil && b != nil &
 // Keep the observed sample, monitor state, transition and outbox writes in one
 // transaction. A heartbeat or manual edit during a probe supersedes the claim.
 func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result network.Result, now int64) error {
-	return pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
+	var accepted bool
+	err := pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+monitorFields+` FROM overline.monitors m WHERE m.workspace=$1 AND m.id=$2 FOR UPDATE`, snapshot.Workspace, snapshot.ID)
 		if err != nil {
 			return err
@@ -140,6 +149,7 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 			_, err = tx.Exec(ctx, "UPDATE overline.monitors SET lease=NULL,lease_until=NULL WHERE workspace=$1 AND id=$2", m.Workspace, m.ID)
 			return err
 		}
+		accepted = m.WebsiteEnabled && m.WebsiteID != "" && m.WebsiteID == snapshot.WebsiteID && m.WebsiteStart >= 0
 		state, failures, due, event := m.next(result, now)
 		if m.Region != regional.Default {
 			due = now + int64(m.Period)*1000
@@ -148,6 +158,7 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 		if m.Kind == "http" {
 			local := m.Region == regional.Default && result.Region == "local" && os.Getenv("VERCEL") == "" && os.Getenv("VERCEL_REGION") == ""
 			if result.State == "" || (!local && result.Region != m.Region) {
+				result.Website = nil
 				_, err = tx.Exec(ctx, `UPDATE overline.monitors SET due=$3,coverage_gap=$4,lease=NULL,lease_until=NULL WHERE workspace=$1 AND id=$2`, m.Workspace, m.ID, due, now)
 				return err
 			}
@@ -206,6 +217,10 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 		}
 		return nil
 	})
+	if err == nil && accepted && snapshot.eligible(time.UnixMilli(now)) {
+		w.observeWebsite(ctx, snapshot, result.Website, now)
+	}
+	return err
 }
 
 func transition(ctx context.Context, tx pgx.Tx, m monitor, event string, now int64) (*string, *int64, error) {

@@ -1,8 +1,31 @@
-# Website monitoring from an authorized source
+# Website monitoring
 
 Use an existing certificate manager, registrar export or HTTP monitor to report what it observed. A site can still answer HTTP 200 while its certificate nears expiry. Each website check contributes to the [security inventory](security-inventory.md) and [findings](security-findings.md) independently of uptime, public status and incident automation.
 
-This release uses **source-reported measurements**. Schedule the source in the owner's environment. Neither the API nor the local converter contacts a website, resolves a domain, accepts a target URL or schedules a second network probe. Use only measurements your organization is authorized to collect. Keep outbound policy, credentials and raw evidence at the source.
+## Scheduled monitors
+
+A public HTTP or HTTPS monitor joins automatically on a normal scheduled claim. It needs no additional agent, key or manual asset. The worker commits uptime first. It uses the original validated response and DNS lookup, without following more redirects or waiting for a body. Only the existing first-party radar exceptions read a bounded prefix. TCP, heartbeats, private checks, demo and community probes are excluded.
+
+- **Evidence** · The worker records negotiated TLS, verified leaf expiry and three header-presence flags. Header presence says nothing about whether a policy is effective. Plain HTTP has no certificate coverage. An older regional probe, missing response or incorrect location gives a gap. A gap cannot resolve a finding.
+- **DNS** · The worker compares a keyed digest of the sorted, deduplicated address set against an explicitly [approved baseline](security-baselines.md). No raw answers are stored. Before approval, the first set is only a reference candidate. Two matching changed samples in succession trigger a warning. A region change starts a new asset. Check CDN rotation before approving any change.
+- **Registration** · Only the public registrable .com or .net domain goes to [Verisign RDAP](domain-expiry.md). No monitor path, workspace or subdomain is sent. IPs, private suffixes and unsupported registries show unsupported coverage. Waiting for budget can leave a check pending or stale. An unavailable result is a gap. The worker preserves the actual lookup time.
+- **Content** · The worker does not compare bodies. Use the opt-in external converter below with locally authorized data and exclusions.
+
+Use the [inventory](security-inventory.md) with `assets:read`. Match `environment=monitored` and `source=uptime:<region>`. The asset ID identifies the target revision and `sourceId` is `<monitor ID>:<asset ID>`. Read `GET /v1/observations?assetId=UUID` with `observations:read` and `GET /v1/findings` with `findings:read`. Source time determines age. Unchanged facts refresh at most twice hourly with a freshness window of at least one hour. Registration uses 26 hours. No subscription is created. Only an explicitly eligible [security route](security-notifications.md) can receive deliveries.
+
+A signed-in project member can send `POST /app/api/monitor-security` with the selected session, matching browser origin and `X-Downbad-Workspace` header. Send `{"monitorId":"<UUID>","enabled":false}` or use `true` to resume. This is a browser API contract for the dashboard team. Developer keys and admin entry cannot toggle it. Pausing or opting out hides the asset from active inventory, cancels pending deliveries and retains approvals. Retargeting or deleting retires the asset. [History and retention](security-observations.md) still apply.
+
+## Operator rollout and rollback
+
+1. Build the two [regional packages](http-locations.md) from the reviewed revision. Older clients ignore the optional field. Ship migrations 044–046 with the API. The normal scheduler batches up to 12 claims per workspace, 24 overall. Each target starts in one of fifteen one-minute buckets from `overline.runtime.website_security_start` (UTC milliseconds). No parallel backfill.
+2. Confirm the deployed revision, schema preflight, worker completion past 90 seconds and normal check cadence. Compare counts by region with the pre-release snapshot. Check for duplicate events and delivery openings without copying private evidence.
+3. Set the `website_security_start` row in `overline.runtime` to `-1` to suspend new collection and managed sends. In-flight requests may finish. Review pending deliveries before setting a new start time because queued items can resume. Roll back binaries if needed and retain the additive schema.
+
+**Local cost sample** · `TestWebsiteCost` used 12 identical synthetic HTTPS results per mode on loopback TLS PostgreSQL with race detection. Mean check recording was 3.43 ms off and 8.61 ms on, excluding network and registration. Both stored 12 uptime samples. Enabling added one asset and four observation/detail pairs, all on the first sample. This is a local measurement. Changes and findings add writes. [Registry bounds](domain-expiry.md) apply separately. Passive capture issued no extra website requests.
+
+## External reporters
+
+Schedule custom sources in the owner's environment. Keep outbound policy, credentials and raw evidence at the source. Use the following instructions for a separate asset, never a worker-managed one.
 
 ## Start with certificate expiry
 

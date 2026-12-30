@@ -188,7 +188,11 @@ func (w *Worker) cycle(ctx context.Context) error {
 						return err
 					}
 					if allowed {
-						result = w.probe(ctx, m, w.now())
+						probeCtx := ctx
+						if m.eligible(now) {
+							probeCtx = m.websiteContext(ctx)
+						}
+						result = w.probe(probeCtx, m, w.now())
 					}
 					return w.recordCheck(ctx, m, result, w.now().UnixMilli())
 				})

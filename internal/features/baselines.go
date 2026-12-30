@@ -136,7 +136,7 @@ func (r *baselineReading) normalize(rule string) string {
 	return category
 }
 
-func (r baselineReading) differences(old baselineReading) []string {
+func (r baselineReading) differences(old baselineReading, source, rule string) []string {
 	changes := []string{}
 	if r.Setting != old.Setting {
 		changes = append(changes, "setting")
@@ -144,7 +144,10 @@ func (r baselineReading) differences(old baselineReading) []string {
 	if r.Version != old.Version {
 		changes = append(changes, "ruleVersion")
 	}
-	if r.Outcome != old.Outcome {
+	// Managed DNS verdicts depend on the approval itself. Accepting a change
+	// turns the next identical sample from fail to pass without new drift.
+	managedDNS := rule == "dns-change" && strings.HasPrefix(source, "uptime:")
+	if !managedDNS && r.Outcome != old.Outcome {
 		changes = append(changes, "outcome")
 	}
 	if r.fingerprint != old.fingerprint {
@@ -186,18 +189,19 @@ func (q *request) baselines(actor string) (result, error) {
 	}
 	// Observations, inventory updates and approvals serialize on one asset.
 	// Read the revision and latest observation only after acquiring that lock.
-	query := "SELECT checks FROM overline.security_assets WHERE workspace=$1 AND id=$2 AND environment=$3"
+	query := "SELECT checks,source FROM overline.security_assets WHERE workspace=$1 AND id=$2 AND environment=$3"
 	approve := q.method == "POST"
 	if approve {
 		query += " FOR UPDATE"
 	}
 	var checks []assetCheck
-	if err := q.row(query, t.asset, t.environment).Scan(&checks); err != nil {
+	var source string
+	if err := q.row(query, t.asset, t.environment).Scan(&checks, &source); err != nil {
 		return result{}, err
 	}
 	// Hold the observation issuer and key through commit. A source revoked
 	// before approval may still be listed in the immutable evidence ledger.
-	if approve {
+	if approve && !strings.HasPrefix(source, "uptime:") {
 		var writer string
 		err = q.row(`SELECT k.id FROM overline.security_observations o
             JOIN overline.developer_keys k ON k.workspace=o.workspace AND k.id=o.writer_id
@@ -256,7 +260,7 @@ func (q *request) baselines(actor string) (result, error) {
 			reviewed = &current
 			state = "unapproved"
 			if previous.Revision > 0 {
-				diff = current.differences(previous.baselineReading)
+				diff = current.differences(previous.baselineReading, source, t.rule)
 				state = "matched"
 				if len(diff) > 0 {
 					state = "drift"

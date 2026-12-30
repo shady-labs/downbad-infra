@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Public HTTP monitors now record private TLS, header and DNS observations during scheduled checks. Eligible .com and .net domains share a limited expiry lookup. Members can disable collection per monitor. Security warnings leave uptime and incident state unchanged.
+
 - Connect the OpenAI plugin to one project through read-only OAuth with browser consent, short-lived tokens, refresh rotation and revocation. Migration 043 preserves existing keys.
 
 - Owners and admins can change which projects a member opens after they join, and see who invited, removed or changed people in the last 90 days. Taking a project away ends that person's access there and keeps its monitors and history.

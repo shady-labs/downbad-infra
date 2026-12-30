@@ -139,6 +139,8 @@ func (q *request) serve(w http.ResponseWriter, pool *pgxpool.Pool, resource, act
 			switch q.path {
 			case "/baselines":
 				response, err = q.baselines(actor)
+			case "/monitor-security":
+				response, err = q.monitorSecurity(actor)
 			case "/security-notifications":
 				response, err = q.securityNotifications(actor)
 			default:

@@ -27,15 +27,18 @@ const Interval = 300
 const MaxTimeout = 8
 const path = "/v1/probe"
 const signature = "X-Probe-Signature"
+const maxEnvelope = 8192
 
 type job struct {
 	ID, Region, Target string
 	Issued             int64
 	Timeout, Slow      int
+	WebsiteScope       string `json:",omitempty"`
 }
 type reply struct {
-	ID     string
-	Result network.Result
+	ID      string
+	Result  network.Result
+	Website json.RawMessage `json:",omitempty"`
 }
 type peer struct{ url, key string }
 
@@ -68,15 +71,18 @@ func Available() []string {
 	return result
 }
 
-func mac(key, domain string, data []byte) string {
+func signatureBytes(key, domain string, data []byte) []byte {
 	h := hmac.New(sha256.New, []byte(key))
 	h.Write([]byte(domain))
 	h.Write(data)
-	return hex.EncodeToString(h.Sum(nil))
+	return h.Sum(nil)
+}
+func mac(key, domain string, data []byte) string {
+	return hex.EncodeToString(signatureBytes(key, domain, data))
 }
 func authenticated(key, domain string, body io.Reader, sig string, dest any) bool {
-	data, err := io.ReadAll(io.LimitReader(body, 8193))
-	return err == nil && len(data) <= 8192 && hmac.Equal([]byte(sig), []byte(mac(key, domain, data))) && json.Unmarshal(data, dest) == nil
+	data, err := io.ReadAll(io.LimitReader(body, maxEnvelope+1))
+	return err == nil && len(data) <= maxEnvelope && hmac.Equal([]byte(sig), []byte(mac(key, domain, data))) && json.Unmarshal(data, dest) == nil
 }
 
 // Empty results signal unavailable coverage, never endpoint failure.
@@ -85,13 +91,20 @@ func Check(ctx context.Context, region, target string, timeout, slow int) networ
 	if !ok {
 		return network.Result{}
 	}
-	return p.send(ctx, http.DefaultClient, job{rand.Text(), region, target, time.Now().UnixMilli(), timeout, slow})
+	return p.send(ctx, http.DefaultClient, job{ID: rand.Text(), Region: region, Target: target, Issued: time.Now().UnixMilli(), Timeout: timeout, Slow: slow})
 }
 func (p peer) send(ctx context.Context, client *http.Client, j job) network.Result {
 	var gap network.Result
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(j.Timeout+5)*time.Second)
 	defer cancel()
+	j.WebsiteScope = network.WebsiteScope(ctx, j.Target)
 	data, _ := json.Marshal(j)
+	// JSON escaping can bring a long URL close to the probe's body limit.
+	// Omit optional coverage rather than losing the original uptime check.
+	if len(data) > maxEnvelope && j.WebsiteScope != "" {
+		j.WebsiteScope = ""
+		data, _ = json.Marshal(j)
+	}
 	req, err := http.NewRequestWithContext(ctx, "POST", p.url, bytes.NewReader(data))
 	if err != nil {
 		return gap
@@ -137,6 +150,9 @@ func (p peer) send(ctx context.Context, client *http.Client, j job) network.Resu
 		} else if r.State != "down" || r.Latency != nil {
 			return gap
 		}
+	}
+	if j.WebsiteScope != "" && r.Code != 0 {
+		r.Website = websiteReply(response.Website, j.Target)
 	}
 	return r
 }
@@ -192,6 +208,12 @@ func handler(region, key string, run func(*http.Request, job) network.Result) ht
 		}
 		seen[j.ID] = j.Issued + 4000
 
+		capture := digest.MatchString(j.WebsiteScope)
+		if capture {
+			// Bind the regional DNS digest to this monitor and this probe.
+			secret := signatureBytes(key, "website-dns-v1:"+region+":", []byte(j.WebsiteScope))
+			r = r.WithContext(network.WithWebsite(r.Context(), secret))
+		}
 		result := run(r, j)
 		if r.Context().Err() != nil {
 			w.WriteHeader(503)
@@ -199,7 +221,11 @@ func handler(region, key string, run func(*http.Request, job) network.Result) ht
 		}
 		result.Region = region
 		slog.Info("HTTP observation", "region", region, "status", result.Code, "state", result.State, "duration_ms", result.Duration)
-		data, _ := json.Marshal(reply{j.ID, result})
+		response := reply{ID: j.ID, Result: result}
+		if result.Website != nil && capture {
+			response.Website, _ = json.Marshal(result.Website)
+		}
+		data, _ := json.Marshal(response)
 		w.Header().Set(signature, mac(key, "response", data))
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(data)

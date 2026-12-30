@@ -2,6 +2,11 @@
 
 ## Current priorities and pending decisions
 
+**30 Dec 2026 UTC** · [Automatic website observations #184](https://github.com/shady-labs/downbad-infra/issues/184) and [first report guidance](https://github.com/shady-labs/downbad-skills/issues/5). API and worker only. Frontend reporting remains separate. [Contract and rollout](docs/website-monitoring.md) cover migration 044 (monitor lifecycle), 045 (registry budget) and 046 (inactive delivery guard). Use only the approved .com/.net pilot. Keep content opt-in.
+
+- Local TLS, registrar, DNS and worker fixtures cover a green 200 through certificate warning, duplicate, gap and renewal. Independent review prompted fixes for baseline approval, stale results, unsafe names and retired notifications.
+- Release owner checks current CI, regional packages, master preflight, normal cadence and duplicate counts, then records production evidence on #184. Verify skills discovery after the API rollout. Stop collection with a negative `website_security_start` and retain the schema on rollback.
+
 **30 Dec 2026 UTC** · [OpenAI OAuth for skills #14](https://github.com/shady-labs/downbad-skills/issues/14). Deploy this API before the combined ZIP. [Contract and rollback](docs/openai-oauth.md) cover migration 043, the existing web gateway, one-project consent, token rotation and Connections revocation. Existing keys, MCP Registry, CLI and agent are unchanged. Muktanshu retains the frontend.
 
 - The disposable hosted OAuth flow, token races, previous API compatibility and full release rehearsal passed. Check CI on the PR. Verify migration preflight, master SHA and sustained worker health.
