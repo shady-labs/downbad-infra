@@ -125,6 +125,10 @@ DO $$ BEGIN
  THEN RAISE EXCEPTION 'pilot bootstrap expanded inventory permissions'; END IF;
  IF has_table_privilege('overline_runtime','overline.monitor_servers','UPDATE')
  THEN RAISE EXCEPTION 'pilot bootstrap expanded link permissions'; END IF;
+ IF has_table_privilege('overline_runtime','overline.organization_members','UPDATE') OR
+    has_column_privilege('overline_runtime','overline.organization_members','user_id','UPDATE') OR
+    NOT has_column_privilege('overline_runtime','overline.organization_members','role','UPDATE')
+ THEN RAISE EXCEPTION 'pilot bootstrap changed organization permissions'; END IF;
 END $$;
 ROLLBACK;
 SQL

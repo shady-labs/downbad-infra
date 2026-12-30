@@ -26,6 +26,7 @@ func (h *handler) workspace(ctx context.Context, token string) (object, error) {
  'selfServe',w.self_serve,'monitorLimit',coalesce(w.monitor_limit,case when w.self_serve then 3 else 100 end),'hookLimit',coalesce(w.hook_limit,case when w.self_serve then 3 else 25 end),'serverLimit',w.server_limit,'agentSignup',w.agent_signup,'webhookSignup',w.webhook_signup,'admin',EXISTS(SELECT 1 FROM overline.platform_admins a WHERE a.user_id=u.id))
  FROM overline.app_sessions s JOIN overline.workspaces w ON s.workspace=w.slug
  JOIN overline.app_users u ON u.id=s.user_id AND NOT u.suspended
+ JOIN overline.organization_members om ON om.organization=w.organization AND om.user_id=u.id
  WHERE s.token_hash=$1 AND s.expires>$2`, digest(token), time.Now().UnixMilli()).Scan(&tenant)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, signedOut
@@ -44,9 +45,17 @@ func (h *handler) session(ctx context.Context, token string) (object, error) {
  'admin',EXISTS(SELECT 1 FROM overline.platform_admins a WHERE a.user_id=u.id),
  'workspace',jsonb_build_object('slug',w.slug,'name',w.name,'pilot',w.self_serve),
  'workspaces',(SELECT jsonb_agg(jsonb_build_object('slug',mw.slug,'name',mw.name) ORDER BY m.joined,mw.slug)
- FROM overline.app_members m JOIN overline.workspaces mw ON mw.slug=m.workspace WHERE m.user_id=u.id))
+ FROM overline.app_members m JOIN overline.workspaces mw ON mw.slug=m.workspace WHERE m.user_id=u.id),
+ 'organization',jsonb_build_object('slug',o.slug,'name',o.name,'role',om.role),
+ 'organizations',(SELECT jsonb_agg(jsonb_build_object('slug',mo.slug,'name',mo.name,'role',mm.role) ORDER BY mm.joined,mo.slug)
+ FROM overline.organization_members mm JOIN overline.organizations mo ON mo.slug=mm.organization WHERE mm.user_id=u.id),
+ 'projects',(SELECT jsonb_agg(jsonb_build_object('slug',pw.slug,'name',pw.name) ORDER BY pm.joined,pw.slug)
+ FROM overline.app_members pm JOIN overline.workspaces pw ON pw.slug=pm.workspace
+ WHERE pm.user_id=u.id AND pw.organization=o.slug))
  FROM overline.app_sessions s JOIN overline.app_users u ON u.id=s.user_id AND NOT u.suspended
  JOIN overline.workspaces w ON w.slug=s.workspace
+ JOIN overline.organizations o ON o.slug=w.organization
+ JOIN overline.organization_members om ON om.organization=o.slug AND om.user_id=u.id
  WHERE s.token_hash=$1 AND s.expires>$2`, digest(token), time.Now().UnixMilli()).Scan(&body)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return anonymous, nil
@@ -83,18 +92,24 @@ func (h *handler) changeWorkspace(ctx context.Context, token string, data []byte
 			if err != nil {
 				return err
 			}
-			var owner string
-			err = tx.QueryRow(ctx, "SELECT user_id FROM overline.app_members WHERE workspace=$1", slug).Scan(&owner)
+			// A key claims only a workspace whose organization has nobody in it
+			// yet; the database then makes this user its owner. Members of the
+			// project just switch to it. Anyone else needs an invitation.
+			var member, claimed bool
+			err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM overline.app_members WHERE workspace=w.slug AND user_id=$2),
+   EXISTS(SELECT 1 FROM overline.organization_members WHERE organization=w.organization)
+   FROM overline.workspaces w WHERE w.slug=$1`, slug, user).Scan(&member, &claimed)
 			switch {
-			case errors.Is(err, pgx.ErrNoRows):
+			case err != nil:
+				return err
+			case member:
+			case claimed:
+				return fail(409, "That workspace is already linked to an account.")
+			default:
 				_, err = tx.Exec(ctx, "INSERT INTO overline.app_members(user_id,workspace,joined) VALUES($1,$2,$3)", user, slug, now)
 				if err != nil {
 					return err
 				}
-			case err != nil:
-				return err
-			case owner != user:
-				return fail(409, "That workspace is already linked to an account.")
 			}
 		} else if !workspaceSlug.MatchString(slug) {
 			return fail(400, "Select a valid workspace.")
