@@ -49,7 +49,7 @@ func (t tool) window() bool {
 	return strings.HasSuffix(t.path, "analytics") || strings.HasSuffix(t.path, "history")
 }
 
-func (t tool) definition() object {
+func (t tool) definition(oauth bool) object {
 	props := object{}
 	schema := object{"type": "object", "properties": props, "additionalProperties": false}
 	if t.byID() {
@@ -59,14 +59,25 @@ func (t tool) definition() object {
 	if t.window() {
 		props["range"] = object{"type": "string", "enum": spans, "default": "24h"}
 	}
-	return object{"name": t.name, "description": t.description, "inputSchema": schema, "annotations": object{"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}}
+	def := object{"name": t.name, "description": t.description, "inputSchema": schema, "annotations": object{"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false}}
+	if oauth {
+		// Workspace identity requires authentication but no extra data scope.
+		required := []string{}
+		if t.scope != "" {
+			required = append(required, t.scope+":read")
+		}
+		schemes := []object{{"type": "oauth2", "scopes": required}}
+		def["securitySchemes"] = schemes
+		def["_meta"] = object{"securitySchemes": schemes}
+	}
+	return def
 }
 
-func listTools(scopes []string, canPropose bool) object {
+func listTools(scopes []string, canPropose, oauth bool) object {
 	list := []object{}
 	for _, t := range tools {
 		if t.allowed(scopes) {
-			list = append(list, t.definition())
+			list = append(list, t.definition(oauth))
 		}
 	}
 	if canPropose {

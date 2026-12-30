@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="{{if .Callback}}no-referrer{{else}}same-origin{{end}}">
+{{if .Callback}}<meta http-equiv="refresh" content="0;url={{.Callback}}">{{end}}
+<title>Connect ChatGPT · pninefive</title>
+<link rel="stylesheet" href="/app/auth/oauth/style.css">
+</head><body><main>
+<strong>p9<span>5</span> · pninefive</strong>
+{{if .Callback}}
+<h1>Returning to ChatGPT</h1>
+<a class="primary" href="{{.Callback}}" rel="noreferrer">Return to ChatGPT</a>
+{{else if .Problem}}
+<h1>Connection paused</h1>
+<p>{{.Problem}}</p>
+<a class="primary" href="/app">Open pninefive</a>
+{{else if .Project}}
+<h1>Connect ChatGPT?</h1>
+<p>Signed in as {{.Project.userName}}</p>
+<section><b>{{.Project.name}}</b><br><small>{{.Project.slug}}</small></section>
+<p>ChatGPT can read this project’s {{.Scopes}}. It can’t make changes.</p>
+<p>Access lasts up to 7 days. Revoke it anytime in Connections.</p>
+<form method="post">
+<input type="hidden" name="nonce" value="{{.Nonce}}">
+<input type="hidden" name="expiry" value="{{.Expiry}}">
+<input type="hidden" name="proof" value="{{.Proof}}">
+<button name="decision" value="deny">Deny</button>
+<button class="primary" name="decision" value="allow">Allow read access</button>
+</form>
+<details><summary>Wrong project?</summary>
+<p><a target="_blank" rel="noopener noreferrer" href="/app">Switch projects ↗</a> then <a href="">reload this review</a>.</p></details>
+{{else}}
+<h1>Connect ChatGPT</h1>
+<p>Sign in to pninefive in a new tab and select a project. Then come back here to review access.</p>
+<a class="primary" target="_blank" rel="noopener noreferrer" href="/app">Sign in to pninefive ↗</a>
+<p><a href="">I’m signed in. Review access →</a></p>
+{{end}}
+</main></body></html>

@@ -300,6 +300,9 @@ func developerLifecycle(t *testing.T, buildCLI func() (string, error), configure
 	for _, slug := range []string{owner, other} {
 		exec("INSERT INTO overline.monitors(workspace,id,name,kind,target,period,timeout,slow,threshold,published,created,due) VALUES($1,$2,$1,'http','https://example.invalid',120,8,500,2,false,0,123456)", slug, monitorID)
 	}
+	if fixture.browser == brand.Public {
+		fixture.run("oauth", func(f developerFixture) { checkOAuth(f, owner, other, first, second) })
+	}
 	fixture.run("registry", func(f developerFixture) {
 		checkRegistry(f, owner, other, first, monitorID)
 	})

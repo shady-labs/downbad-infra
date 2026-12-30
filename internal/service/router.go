@@ -105,6 +105,8 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 	routes := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.EscapedPath()
 		switch {
+		case path == "/oauth/token" || path == "/oauth/revoke" || strings.HasPrefix(path, "/.well-known/oauth-") || path == "/.well-known/openai-apps-challenge":
+			identity.OAuth(w, r, pool)
 		case path == "/github/events":
 			githubimport.Hook(w, r, pool)
 		case strings.HasPrefix(path, community.Prefix):

@@ -12,6 +12,7 @@ import (
 type DeveloperAccess struct {
 	WorkspaceAccess
 	Scopes               []string
+	OAuth                bool
 	Client, KeyID, Actor string
 }
 
@@ -31,10 +32,10 @@ func (s *Store) AuthorizeDeveloper(ctx context.Context, token, operation string)
        last_used=$2
    FROM overline.workspaces w, overline.app_users u
    WHERE k.token_hash=$1 AND k.workspace=w.slug AND k.issuer=u.id AND NOT u.suspended
-     AND k.revoked IS NULL AND k.expires>$2
+     AND k.revoked IS NULL AND k.expires>$2 AND (k.oauth_access_expires IS NULL OR k.oauth_access_expires>$2)
      AND EXISTS (SELECT 1 FROM overline.app_members m WHERE m.user_id=k.issuer AND m.workspace=k.workspace)
-   RETURNING k.id,k.client,k.issuer,k.scopes,k.requests,w.slug,w.name,w.self_serve`,
-			hashCredential(token), now).Scan(&id, &access.Client, &access.Actor, &access.Scopes, &calls, &access.Slug, &access.Name, &access.SelfServe)
+   RETURNING k.id,k.client,k.issuer,k.scopes,k.oauth_access_expires IS NOT NULL,k.requests,w.slug,w.name,w.self_serve`,
+			hashCredential(token), now).Scan(&id, &access.Client, &access.Actor, &access.Scopes, &access.OAuth, &calls, &access.Slug, &access.Name, &access.SelfServe)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrUnknownWorkspace
 		}
