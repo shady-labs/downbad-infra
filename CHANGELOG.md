@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Owners and admins can change which projects a member opens after they join, and see who invited, removed or changed people in the last 90 days. Taking a project away ends that person's access there and keeps its monitors and history.
+
 - Remove organization members or change their roles. Removal ends the person's sessions and revokes their API keys and assistant grants for the organization's projects in one step. Every monitor, its history and the project's assistant activity stay. The last owner always stays.
 
 - Invite people to an organization as an admin or a member of chosen projects. The link is shown once to the inviter and also emailed when email is configured. Links are single-use, expire after 7 days, are stored only as digests, and grant nothing until a signed-in passkey user accepts.

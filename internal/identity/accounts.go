@@ -41,10 +41,10 @@ func (h *handler) session(ctx context.Context, token string) (object, error) {
 	}
 	var body object
 	err := h.pool.QueryRow(ctx, `SELECT jsonb_build_object(
- 'user',jsonb_build_object('name',u.name),
+ 'user',jsonb_build_object('name',u.name,'handle',u.handle),
  'admin',EXISTS(SELECT 1 FROM overline.platform_admins a WHERE a.user_id=u.id),
  'workspace',jsonb_build_object('slug',w.slug,'name',w.name,'pilot',w.self_serve),
- 'workspaces',(SELECT jsonb_agg(jsonb_build_object('slug',mw.slug,'name',mw.name) ORDER BY m.joined,mw.slug)
+ 'workspaces',(SELECT jsonb_agg(jsonb_build_object('slug',mw.slug,'name',mw.name,'organization',mw.organization) ORDER BY m.joined,mw.slug)
  FROM overline.app_members m JOIN overline.workspaces mw ON mw.slug=m.workspace WHERE m.user_id=u.id),
  'organization',jsonb_build_object('slug',o.slug,'name',o.name,'role',om.role),
  'organizations',(SELECT jsonb_agg(jsonb_build_object('slug',mo.slug,'name',mo.name,'role',mm.role) ORDER BY mm.joined,mo.slug)

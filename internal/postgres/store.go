@@ -207,6 +207,10 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    NOT has_column_privilege('overline.organization_invitations','inviter','UPDATE') AND
    NOT has_column_privilege('overline.organization_invitations','email','UPDATE') AND
    NOT has_table_privilege('overline.organization_invitations','DELETE') AND
+   has_table_privilege('overline.organization_audit','SELECT') AND
+   has_table_privilege('overline.organization_audit','INSERT') AND
+   NOT has_table_privilege('overline.organization_audit','UPDATE') AND
+   NOT has_table_privilege('overline.organization_audit','DELETE') AND
    has_table_privilege('overline.outbox','UPDATE') AND
    has_table_privilege('overline.platform_admins','SELECT') AND
    NOT has_table_privilege('overline.platform_admins','INSERT') AND

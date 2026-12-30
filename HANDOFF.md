@@ -2,6 +2,11 @@
 
 ## Current priorities and pending decisions
 
+**30 Dec 2026 UTC** · Organizations follow-up for [#173](https://github.com/shady-labs/downbad-interface/issues/173): parts 1–4 of #190 are merged and deployed (Vercel reported each merge commit deployed; health online after 90 s; the deployed SHA was read from GitHub's Vercel status because the Vercel CLI was not available). This change lets owners and admins edit a member's project list after acceptance and adds organization history (migration 042, read and append only). The session adds `user.handle` and `workspaces[].organization` for the web switcher and Members screen in shady-labs/downbad-interface#174.
+
+- Checks: vet, full race suite on disposable TLS PostgreSQL, and the previous release's suites against the migrated schema.
+- Release owner: verify the migration log and worker health beyond 90 seconds, then release the web PR.
+
 **30 Dec 2026 UTC** · [Organizations #190](https://github.com/shady-labs/downbad-infra/issues/190) for the [organizations epic](https://github.com/shady-labs/downbad-interface/issues/173), first of four API PRs. Migration 038 adds organizations, organization members and `workspaces.organization`, drops the one-member UNIQUE on `app_members.workspace` and backfills a personal organization per workspace. Database triggers keep the previous API working and enforce membership and last-owner rules. The session adds `organization`, `organizations` and `projects`.
 
 - Checks: vet, full race suite and worker suite on disposable TLS PostgreSQL, preview build. Rehearsed 038 on a seeded 001–037 schema and ran the previous API suites against it.

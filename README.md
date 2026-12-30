@@ -73,6 +73,13 @@ Send these from a session with the `X-Downbad-Workspace` assertion. The body rep
 
 The last owner can't leave, be removed or be demoted: that returns 409, and the database enforces it too.
 
+### Member projects and organization history
+
+- `PATCH /app/api/organization/members/{handle}/projects` with `{"role": "member", "projects": ["api", "web"]}`. Owners and admins replace a member's list with 1–20 projects in this organization; owners and admins already open every project, so only members have a list. A project taken away ends the person's sessions, device requests and GitHub connections there and revokes their keys and assistant grants; its monitors and history stay. A changed role returns 409.
+- `GET /app/api/organization` shows owners and admins each member's `projects` and an `audit` list: the last 100 changes in 90 days, each with `action` (`invite`, `resend`, `revoke`, `accept`, `remove`, `leave`, `role`, `projects`), the actor's current name and handle, the target person or invitation address, a short `detail` (a role, `admin → owner`, or project slugs) and `created`. Members see neither.
+- Migration 042 stores the history in `organization_audit` in the same transaction as each change. Actor and target are user or invitation IDs, so a removed account keeps its entries with no name. Links, codes and digests are never recorded. The runtime role may only read and append; rows stay until an approved retention policy removes them.
+- The session's `user` adds `handle`, and each `workspaces` entry adds its `organization`, so a dashboard can group projects and recognize its own member row. Existing fields are unchanged.
+
 ## Admin reports
 
 Platform administrators open **Reports** in the web dashboard at `/admin#reports`. Each GET checks the current platform session. The index at `/admin/reports` returns published metadata. Opening `/admin/reports/{slug}` records a read in the admin audit and returns the structured document. Each PNG or JPEG loads separately at `/admin/reports/{slug}/images/{asset}`. Use lowercase letters, digits and hyphens for identifiers, up to 64 characters.
