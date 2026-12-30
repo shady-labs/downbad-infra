@@ -32,6 +32,7 @@ func (s *Store) AuthorizeDeveloper(ctx context.Context, token, operation string)
    FROM overline.workspaces w, overline.app_users u
    WHERE k.token_hash=$1 AND k.workspace=w.slug AND k.issuer=u.id AND NOT u.suspended
      AND k.revoked IS NULL AND k.expires>$2
+     AND EXISTS (SELECT 1 FROM overline.app_members m WHERE m.user_id=k.issuer AND m.workspace=k.workspace)
    RETURNING k.id,k.client,k.issuer,k.scopes,k.requests,w.slug,w.name,w.self_serve`,
 			hashCredential(token), now).Scan(&id, &access.Client, &access.Actor, &access.Scopes, &calls, &access.Slug, &access.Name, &access.SelfServe)
 		if errors.Is(err, pgx.ErrNoRows) {

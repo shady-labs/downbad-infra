@@ -127,9 +127,12 @@ DO $$ BEGIN
  THEN RAISE EXCEPTION 'pilot bootstrap expanded link permissions'; END IF;
  IF has_table_privilege('overline_runtime','overline.organization_members','UPDATE') OR
     has_column_privilege('overline_runtime','overline.organization_members','user_id','UPDATE') OR
+    has_column_privilege('overline_runtime','overline.organization_members','organization','UPDATE') OR
+    has_column_privilege('overline_runtime','overline.organizations','slug','UPDATE') OR
     NOT has_column_privilege('overline_runtime','overline.organization_members','role','UPDATE')
  THEN RAISE EXCEPTION 'pilot bootstrap changed organization permissions'; END IF;
- IF has_table_privilege('overline_runtime','overline.organization_invitations','DELETE')
+ IF has_table_privilege('overline_runtime','overline.organization_invitations','DELETE,UPDATE') OR
+    has_column_privilege('overline_runtime','overline.organization_invitations','inviter','UPDATE')
  THEN RAISE EXCEPTION 'pilot bootstrap expanded invitation permissions'; END IF;
 END $$;
 ROLLBACK;

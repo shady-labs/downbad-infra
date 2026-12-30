@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Remove organization members or change their roles. Removal ends the person's sessions, API keys and assistant grants for the organization's projects in one step and keeps every monitor and its history. The last owner always stays.
+- Remove organization members or change their roles. Removal ends the person's sessions and revokes their API keys and assistant grants for the organization's projects in one step. Every monitor, its history and the project's assistant activity stay. The last owner always stays.
 
 - Invite people to an organization as an admin or a member of chosen projects. The link is shown once to the inviter and also emailed when email is configured. Links are single-use, expire after 7 days, are stored only as digests, and grant nothing until a signed-in passkey user accepts.
 

@@ -371,17 +371,19 @@ func TestOrganizations(t *testing.T) {
 		call(carol, "/app/api/developers", object{"name": "carol", "scopes": []string{"monitors:read"}, "expiresInDays": 1}, 201)
 		send("DELETE", alice, members+carol, object{"role": "admin"}, 204)
 		call(carol, "/app/api/workspace", nil, 401)
-		var projects, keys, sessions, own, recipients int
+		var projects, keys, kept, sessions, own, recipients int
 		if err := admin.QueryRow(ctx, `SELECT
    (SELECT count(*) FROM overline.app_members m JOIN overline.workspaces w ON w.slug=m.workspace WHERE m.user_id=$1 AND w.organization=$2),
-   (SELECT count(*) FROM overline.developer_keys WHERE issuer=$1),
+   (SELECT count(*) FROM overline.developer_keys WHERE issuer=$1 AND revoked IS NULL),
+   (SELECT count(*) FROM overline.developer_keys k JOIN overline.developer_audit a ON a.workspace=k.workspace AND a.key_id=k.id WHERE k.issuer=$1),
    (SELECT count(*) FROM overline.app_sessions WHERE user_id=$1),
    (SELECT count(*) FROM overline.app_members WHERE user_id=$1 AND workspace=$1),
-   (SELECT count(*) FROM overline.email_recipients WHERE workspace=$2)`, carol, alice).Scan(&projects, &keys, &sessions, &own, &recipients); err != nil {
+   (SELECT count(*) FROM overline.email_recipients WHERE workspace=$2)`, carol, alice).Scan(&projects, &keys, &kept, &sessions, &own, &recipients); err != nil {
 			t.Fatal(err)
 		}
-		if projects != 0 || keys != 0 || sessions != 0 || own != 1 || recipients != 1 {
-			t.Fatal("removal", projects, keys, sessions, own, recipients)
+		// The key is revoked, not deleted, so the project's key audit stays.
+		if projects != 0 || keys != 0 || kept == 0 || sessions != 0 || own != 1 || recipients != 1 {
+			t.Fatal("removal", projects, keys, kept, sessions, own, recipients)
 		}
 		send("DELETE", alice, members+carol, object{"role": "admin"}, 404)
 		project = ""
@@ -398,7 +400,7 @@ func TestOrganizations(t *testing.T) {
 		var access, keys, sessions, projects int
 		if err := admin.QueryRow(ctx, `SELECT
    (SELECT count(*) FROM overline.app_members WHERE user_id=$1 AND workspace=$2),
-   (SELECT count(*) FROM overline.developer_keys WHERE issuer=$1 AND workspace=$2),
+   (SELECT count(*) FROM overline.developer_keys WHERE issuer=$1 AND workspace=$2 AND revoked IS NULL),
    (SELECT count(*) FROM overline.app_sessions WHERE user_id=$1),
    (SELECT count(*) FROM overline.workspaces WHERE slug=$2)`, bob, alice).Scan(&access, &keys, &sessions, &projects); err != nil {
 			t.Fatal(err)
