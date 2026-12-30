@@ -176,7 +176,7 @@ func (h *handler) developers(w http.ResponseWriter, r *http.Request, path, slug,
 				return fail(403, "Confirm the current workspace before connecting a source.")
 			}
 			var exists bool
-			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM overline.security_assets WHERE workspace=$1 AND id=$2)", slug, input.AssetID).Scan(&exists); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM overline.security_assets WHERE workspace=$1 AND id=$2 AND source NOT LIKE 'uptime:%')", slug, input.AssetID).Scan(&exists); err != nil {
 				return err
 			}
 			if !exists {

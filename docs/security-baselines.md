@@ -18,7 +18,7 @@ Use a dedicated, asset-bound writer following the [observation contract](securit
 
 A gap cannot include a setting. Existing observations without settings continue to work for coverage and findings. Their pass or failure alone cannot prove that a specific value matches a baseline.
 
-[Website measurements](website-monitoring.md) have their own typed facts. Certificate validity and HTTPS settings use encryption, DNS and response headers use exposure, and domain validity and opt-in content use updates. DNS and content compare private fingerprints. Keep the same local fingerprint key and exclusion policy for comparable readings. A change of key or policy can also trigger a difference. No fingerprint, evidence reference, address, response body or unfiltered header is returned by the baseline endpoint.
+[Website measurements](website-monitoring.md) have their own typed facts. Certificate validity and HTTPS settings use encryption, DNS and response headers use exposure, and domain validity and opt-in content use updates. DNS and content compare private fingerprints. For scheduled monitor DNS, approving a changed address set makes that fingerprint the reference. A matching subsequent pass does not count as another change merely because the previous outcome was a warning. Keep the same local fingerprint key and exclusion policy for comparable readings. A change of key or policy can also trigger a difference. No fingerprint, evidence reference, address, response body or unfiltered header is returned by the baseline endpoint.
 
 ## Review and accept
 

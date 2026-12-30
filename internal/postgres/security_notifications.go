@@ -6,6 +6,20 @@ import (
 	"github.com/shady-labs/cockblock-api/internal/outbox"
 )
 
+// Revalidate monitor ownership both at claim and immediately before send.
+// Independent reporters have no monitor and keep their existing routes.
+const activeSecuritySource = ` AND EXISTS (
+ SELECT FROM overline.security_findings f
+ JOIN overline.security_assets a ON a.workspace=f.workspace AND a.id=f.asset_id
+ WHERE f.workspace=n.workspace AND f.id=n.finding_id
+   AND (a.source NOT LIKE 'uptime:%' OR EXISTS (
+     SELECT FROM overline.monitors m
+     WHERE m.workspace=a.workspace AND m.website_revision=a.id AND m.kind='http'
+       AND m.website_enabled AND NOT m.paused
+       AND EXISTS (SELECT FROM overline.runtime WHERE key='website_security_start' AND value>=0)
+   ))
+)`
+
 // Append to the existing batch in the same statement. A storm of findings
 // cannot enlarge the delivery budget or delay scheduled availability alerts.
 // Serialize by finding revision even when timestamps are equal. An escalation
@@ -18,6 +32,7 @@ security_ready AS (
  JOIN overline.subscriptions s ON s.workspace=n.workspace AND s.id=n.subscription
  WHERE n.workspace=$1 AND n.state='queued' AND n.due<=$2 AND s.enabled AND s.monitor IS NULL
    AND (n.lease_until IS NULL OR n.lease_until<=$2)
+   ` + activeSecuritySource + `
    AND NOT EXISTS (
      SELECT FROM overline.security_notifications p WHERE p.workspace=n.workspace
        AND p.route_id=n.route_id AND p.finding_id=n.finding_id AND p.subscription=n.subscription AND p.state='queued'
@@ -61,6 +76,7 @@ func (s *Store) canSendSecurity(workspace string, d outbox.Delivery) func(contex
       WHERE n.workspace=$1 AND n.id=$2 AND n.lease=$3 AND n.state='queued'
         AND n.lease_until>extract(epoch FROM clock_timestamp())*1000
         AND s.enabled AND s.monitor IS NULL AND s.url=$4
+        `+activeSecuritySource+`
     )`, workspace, d.ID, d.Lease, d.URL).Scan(&active)
 		return active, err
 	}

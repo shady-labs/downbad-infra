@@ -289,6 +289,7 @@ func developerLifecycle(t *testing.T, buildCLI func() (string, error), configure
 	})
 	fixture.run("security_journey", func(f developerFixture) {
 		checkSecurityJourney(f.t, f.request, f.exec, other, second, cli, server.URL)
+		checkMonitorSecurity(f, other, owner, second, first, visit, legacy)
 	})
 	var queued int
 	if err := admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM overline.outbox WHERE workspace=$1)

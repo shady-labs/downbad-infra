@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"net/http/httptrace"
+	"net/netip"
 	"sync"
 	"time"
 )
@@ -22,6 +23,7 @@ type Timings struct {
 }
 
 type recorder struct {
+	addresses                              []netip.Addr
 	mu                                     sync.Mutex
 	start                                  time.Time
 	dnsStart, dnsDone, connStart, connDone time.Time

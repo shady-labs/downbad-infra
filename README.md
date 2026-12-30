@@ -10,7 +10,7 @@
 
 **Network interfaces** · A successful agent report advertises optional [per-interface readings](docs/reliability.md#interface-readings). Adapter names stay local. Only the signed-in Infrastructure view receives slot details. Ordinary host totals and existing agents continue unchanged.
 
-**Website security** · [Report website measurements](docs/website-monitoring.md) from an authorized source, [compare settings with an approved revision](docs/security-baselines.md) and [route security events](docs/security-notifications.md) to a workspace webhook. Collection and delivery are opt-in. Uptime and incident rules stay independent. This release adds API support only.
+**Website security** · Existing public HTTP monitors now [collect private security observations](docs/website-monitoring.md) during normal checks. A site can return 200 and have a certificate warning. Review [DNS baselines](docs/security-baselines.md) and [limited domain lookups](docs/domain-expiry.md). Content comparison and [webhook delivery](docs/security-notifications.md) require separate opt-in.
 
 **Security findings** · [Review and manage a finding](docs/security-findings.md) from the API or source-built CLI. Each asset and rule has a single record. Exceptions expire automatically and a fresh passing observation verifies recovery.
 

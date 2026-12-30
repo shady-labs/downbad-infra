@@ -6,7 +6,9 @@ The [agent](https://github.com/shady-labs/downbad-agent/tree/master/testdata) ow
 
 ## Security observations, baselines and delivery
 
-Keep [website measurements](../docs/website-monitoring.md) limited to typed facts from an asset-bound reporter. Keep raw content local. Only a signed-in member of the selected workspace may approve a [baseline](../docs/security-baselines.md) or opt a webhook into [security delivery](../docs/security-notifications.md). Never add these writes to MCP or treat a missing measurement as recovery. Exercise the full journey in TestDeveloperLifecycle, delivery revocation and retries on disposable TLS PostgreSQL. Rehearse the prior API against the migrated database.
+[Scheduled HTTP monitors](../docs/website-monitoring.md) write private typed observations in `monitored` with source `uptime:<region>`. Join the first part of `sourceId` to the monitor ID and the second to the asset revision. Read through the existing scoped inventory, observations and findings APIs. A selected member may use `POST /app/api/monitor-security` with `{"monitorId":"<UUID>","enabled":false}` to opt out. Never issue an external writer for this source.
+
+Keep external website measurements limited to typed facts from an asset-bound reporter. Keep raw content local. Only a signed-in member of the selected workspace may approve a [baseline](../docs/security-baselines.md) or opt a webhook into [security delivery](../docs/security-notifications.md). Never add these writes to MCP or treat a missing measurement as recovery. Exercise the full journey in TestDeveloperLifecycle, delivery revocation and retries on disposable TLS PostgreSQL. Rehearse the prior API against the migrated database.
 
 ## GitHub service imports
 

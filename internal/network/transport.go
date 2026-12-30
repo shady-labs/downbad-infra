@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -63,7 +64,8 @@ func (t transport) dialPublic(ctx context.Context, network, address string) (net
 		return nil, err
 	}
 	var ips []netip.Addr
-	if literal, err := netip.ParseAddr(host); err == nil {
+	literal, literalErr := netip.ParseAddr(host)
+	if literalErr == nil {
 		ips = []netip.Addr{literal}
 	} else {
 		mark(ctx, func(r *recorder) *time.Time { return &r.dnsStart })
@@ -86,6 +88,15 @@ func (t transport) dialPublic(ctx context.Context, network, address string) (net
 			return nil, errRestricted
 		}
 	}
+	// Keep a bounded copy until the probe clock stops. Never sort the
+	// resolver's answers in place or change the address selected for dialing.
+	if literalErr != nil && len(ips) <= 64 && ctx.Value(websiteKey{}) != nil {
+		if rec, ok := ctx.Value(recorderKey{}).(*recorder); ok {
+			rec.mu.Lock()
+			rec.addresses = slices.Clone(ips)
+			rec.mu.Unlock()
+		}
+	}
 	mark(ctx, func(r *recorder) *time.Time { return &r.connStart })
 	conn, err := t.dial(ctx, "tcp", net.JoinHostPort(ips[0].String(), port))
 	if err == nil {
@@ -94,12 +105,20 @@ func (t transport) dialPublic(ctx context.Context, network, address string) (net
 	return conn, err
 }
 
+// PublicTransport applies the same address policy to trusted outbound callers.
+// The caller must restrict origins, deadlines, response size and redirects.
+func PublicTransport() http.RoundTripper { return public.httpTransport() }
+
+func (t transport) httpTransport() http.RoundTripper {
+	return &http.Transport{DialContext: t.dialPublic, DisableKeepAlives: true, DisableCompression: true}
+}
+
 // RoundTrip intentionally does not follow redirects. Each HTTP request retains
 // its original Host and TLS name, but dials exactly one validated address.
-func (t transport) request(ctx context.Context, value string, delivery *outbox.Delivery) (int, error) {
+func (t transport) request(ctx context.Context, value string, delivery *outbox.Delivery) (*http.Response, error) {
 	canonical, err := Endpoint(value)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	method := "GET"
 	var body string
@@ -109,7 +128,7 @@ func (t transport) request(ctx context.Context, value string, delivery *outbox.D
 	}
 	req, err := http.NewRequestWithContext(ctx, method, canonical, strings.NewReader(body))
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	req.Header.Set("User-Agent", "")
 	if t.radar != nil {
@@ -119,16 +138,15 @@ func (t transport) request(ctx context.Context, value string, delivery *outbox.D
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Overline-Delivery", delivery.ID)
 	}
-	client := &http.Transport{DialContext: t.dialPublic, DisableKeepAlives: true, DisableCompression: true}
-	res, err := client.RoundTrip(req)
+	res, err := t.httpTransport().RoundTrip(req)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	defer res.Body.Close()
 	if t.radar != nil && res.StatusCode >= 200 && res.StatusCode < 300 && !t.radar.Valid(res) {
-		return res.StatusCode, errUnexpectedPage
+		return res, errUnexpectedPage
 	}
-	return res.StatusCode, nil
+	return res, nil
 }
 
 // Never surface a webhook URL, credentials, resolved address or query string in
@@ -179,6 +197,7 @@ func failure(ctx context.Context, err error, action string) string {
 }
 
 type Result struct {
+	Website  *Website `json:"-"`
 	Region   string
 	Code     int
 	Duration *int
@@ -219,7 +238,7 @@ func (t transport) probe(ctx context.Context, kind, target string, timeout time.
 	ctx, rec := withRecorder(ctx, start)
 	elapsed := func() int { return int(time.Since(start).Round(time.Millisecond).Milliseconds()) }
 	var err error
-	var code int
+	var res *http.Response
 	detail := "TCP connection accepted"
 	if kind == "tcp" {
 		if _, err = TCP(target); err == nil {
@@ -230,14 +249,21 @@ func (t transport) probe(ctx context.Context, kind, target string, timeout time.
 			}
 		}
 	} else {
-		code, err = t.request(ctx, target, nil)
-		detail = "HTTP " + strconv.Itoa(code)
-		if t.radar != nil && err == nil && code == http.StatusOK {
-			detail += " (radar verified)"
-		}
+		res, err = t.request(ctx, target, nil)
 	}
 	ms := elapsed()
 	phases := rec.timings()
+	var code int
+	var site *Website
+	if res != nil {
+		code = res.StatusCode
+		detail = "HTTP " + strconv.Itoa(code)
+		if t.radar == nil {
+			site = rec.website(ctx, res)
+		} else if err == nil && code == http.StatusOK {
+			detail += " (radar verified)"
+		}
+	}
 	if errors.Is(err, errUnexpectedPage) {
 		return Result{State: "down", Code: code, Duration: &ms, Detail: err.Error(), Phases: phases}
 	}
@@ -246,9 +272,9 @@ func (t transport) probe(ctx context.Context, kind, target string, timeout time.
 	}
 	state := Classify(code, ms, slow)
 	if state == "down" {
-		return Result{State: state, Code: code, Duration: &ms, Detail: detail, Phases: phases}
+		return Result{State: state, Code: code, Duration: &ms, Detail: detail, Phases: phases, Website: site}
 	}
-	return Result{State: state, Code: code, Duration: &ms, Latency: &ms, Detail: detail, Phases: phases}
+	return Result{State: state, Code: code, Duration: &ms, Latency: &ms, Detail: detail, Phases: phases, Website: site}
 }
 
 func Send(ctx context.Context, item outbox.Delivery) outbox.Result {
@@ -258,9 +284,10 @@ func Send(ctx context.Context, item outbox.Delivery) outbox.Result {
 func (t transport) send(ctx context.Context, item outbox.Delivery) outbox.Result {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	status, err := t.request(ctx, item.URL, &item)
+	res, err := t.request(ctx, item.URL, &item)
 	if err != nil {
 		return outbox.Result{Detail: failure(ctx, err, "Delivery")}
 	}
+	status := res.StatusCode
 	return outbox.Result{OK: status >= 200 && status < 300, Detail: fmt.Sprintf("HTTP %d", status)}
 }

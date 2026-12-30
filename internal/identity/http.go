@@ -197,7 +197,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if path == "/app/api/findings" || strings.HasPrefix(path, "/app/api/findings/") ||
-				path == "/app/api/baselines" || path == "/app/api/security-notifications" {
+				path == "/app/api/baselines" || path == "/app/api/security-notifications" || path == "/app/api/monitor-security" {
 				if len(r.Header.Values("X-Downbad-Workspace")) != 1 || len(r.Header.Values("Authorization")) != 0 {
 					err = fail(403, "Use the current workspace session for findings.")
 					break
