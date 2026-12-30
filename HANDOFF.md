@@ -2,6 +2,12 @@
 
 ## Current priorities and pending decisions
 
+**30 Dec 2026 UTC** · [Organizations #190](https://github.com/shady-labs/downbad-infra/issues/190) for the [organizations epic](https://github.com/shady-labs/downbad-interface/issues/173), first of four API PRs. Migration 038 adds organizations, organization members and `workspaces.organization`, drops the one-member UNIQUE on `app_members.workspace` and backfills a personal organization per workspace. Database triggers keep the previous API working and enforce membership and last-owner rules. The session adds `organization`, `organizations` and `projects`.
+
+- Checks: vet, full race suite and worker suite on disposable TLS PostgreSQL, preview build. Rehearsed 038 on a seeded 001–037 schema and ran the previous API suites against it.
+- Not yet multi-member safe: several reads still pick "the" member of a workspace (agent enrollment, coverage, baselines, security notifications, GitHub import, admin overview, developer grants). The next PR fixes them and adds roles. Nothing can add a second member until invitations ship.
+- Release owner: verify the migration log, `/app/auth/session` for an existing account and worker health beyond 90 seconds. A committed migration is fixed forward; the previous API runs on the new schema.
+
 **30 Dec 2026 UTC** · [AI discovery #14](https://github.com/shady-labs/downbad-skills/issues/14) covers [registry metadata and the connection test](docs/mcp-registry.md). The release owner verified domain control for `xyz.pninefive/mcp`. The API and skills PRs are independent of Muktanshu’s frontend work.
 
 - The official validator and a disposable TLS query passed. Confirm full CI, master deployment and worker health before publishing 1.0.0. Check the public entry, search and first query. Record each result on #14, including any pending external review.

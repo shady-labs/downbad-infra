@@ -40,6 +40,14 @@ Use [pninefive.xyz](https://pninefive.xyz) for new API, MCP and email links. Acc
 
 [Current priorities and pending decisions](HANDOFF.md#current-priorities-and-pending-decisions) · [Live delivery board](https://github.com/orgs/shady-labs/projects/1/views/2) · [Roadmap](https://github.com/shady-labs/downbad-interface/blob/master/ai/roadmap.md)
 
+## Organizations and projects
+
+An organization holds people with the role `owner`, `admin` or `member`. Each workspace is a project of exactly one organization. Migration 038 gave every existing workspace a personal organization with the same slug and made its current user the owner. Slugs, sessions, cookies, agent enrollments, API keys and status pages did not change.
+
+`GET /app/auth/session` keeps `workspace` and `workspaces` and adds `organization` (`slug`, `name`, `role` for the current project), `organizations` (each with the user's role) and `projects` (the projects the user can open in the current organization). A session only works while its user belongs to the project's organization.
+
+The database enforces the rules for older and newer API releases alike. A new workspace gets its own organization. The first person to join an organization with no members becomes its owner. Project access requires organization membership, so nobody reaches a project before joining. The last owner cannot be demoted or removed. Deleting the account still cascades. A workspace key claims only a workspace whose organization has no members. Invitations, role changes and member removal arrive in later releases ([#190](https://github.com/shady-labs/downbad-infra/issues/190)).
+
 ## Admin reports
 
 Platform administrators open **Reports** in the web dashboard at `/admin#reports`. Each GET checks the current platform session. The index at `/admin/reports` returns published metadata. Opening `/admin/reports/{slug}` records a read in the admin audit and returns the structured document. Each PNG or JPEG loads separately at `/admin/reports/{slug}/images/{asset}`. Use lowercase letters, digits and hyphens for identifiers, up to 64 characters.
