@@ -21,7 +21,8 @@ func checkWidgets(f developerFixture, owner, other, first, second, legacy, key, 
 	request, exec := f.request, f.exec
 	local, spare, foreign := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	reported := func(age int64) string {
-		return fmt.Sprintf(`[{"time":%d,"cpu":37,"memory":1000,"memoryUsed":500,"disk":100,"diskUsed":20,"rx":8000,"tx":4000,"hostname":"legion-host"}]`, time.Now().UnixMilli()-age)
+		return fmt.Sprintf(`[{"time":%d,"cpu":37,"memory":1000,"memoryUsed":500,"disk":100,"diskUsed":20,"rx":8000,"tx":4000,"hostname":"legion-host",`+
+			`"os":"darwin","arch":"arm64","cores":10,"kernel":"Darwin 27.2.0","uptime":86400,"services":{"docker":true}}]`, time.Now().UnixMilli()-age)
 	}
 	const seed = "INSERT INTO overline.servers(workspace,id,name,token_hash,created,history) VALUES($1,$2,'legion-host',$3,1,$4::jsonb)"
 	exec(seed, owner, local, uuid.NewString(), reported(5_000))
@@ -33,14 +34,14 @@ func checkWidgets(f developerFixture, owner, other, first, second, legacy, key, 
 	type widget struct {
 		ID, ServerID, Name, Range, Version string
 		Metrics, Origins                   []string
-		AnySite, Enabled                   bool
+		AnySite, Enabled, Specs            bool
 		Created, Updated                   int64
 	}
 	parse := func(raw string) widget {
 		t.Helper()
 		var w widget
 		var fields map[string]any
-		if json.Unmarshal([]byte(raw), &w) != nil || json.Unmarshal([]byte(raw), &fields) != nil || len(fields) != 11 {
+		if json.Unmarshal([]byte(raw), &w) != nil || json.Unmarshal([]byte(raw), &fields) != nil || len(fields) != 12 {
 			t.Fatalf("unexpected widget %s", raw)
 		}
 		return w
@@ -73,7 +74,7 @@ func checkWidgets(f developerFixture, owner, other, first, second, legacy, key, 
 			if json.Unmarshal(w.Body.Bytes(), &data) != nil {
 				t.Fatal("public widget is not JSON")
 			}
-			for _, leak := range []string{local, owner, "legion-host", "hostname", "serverId", "workspace", "agent"} {
+			for _, leak := range []string{local, owner, "legion-host", "hostname", "serverId", "workspace", "agent", "kernel", "Darwin 27", "uptime", "services", "docker"} {
 				if strings.Contains(w.Body.String(), leak) {
 					t.Fatalf("public widget leaked %q", leak)
 				}
@@ -112,6 +113,8 @@ func checkWidgets(f developerFixture, owner, other, first, second, legacy, key, 
 		strings.Replace(body(local, ""), `"https://muktanshu.xyz"`, `"https://Muktanshu.xyz"`, 1),
 		strings.Replace(body(local, ""), `"http://localhost:4321"`, `"http://example.com"`, 1),
 		strings.Replace(body(local, ""), `"enabled":true`, `"enabled":1`, 1),
+		body(local, `,"specs":"true"`),
+		body(local, `,"specs":null`),
 	} {
 		if raw := request("POST", path, first, "", raw, origin, 400, owner); !strings.Contains(raw, `"error":`) {
 			t.Fatal("validation error must use the JSON error shape")
@@ -122,7 +125,7 @@ func checkWidgets(f developerFixture, owner, other, first, second, legacy, key, 
 	created := parse(request("POST", path, first, "", body(local, ""), origin, 201, owner))
 	if !regexp.MustCompile(`^[a-z2-7]{26}$`).MatchString(created.ID) || created.ServerID != local || created.Name != "My laptop" ||
 		created.Range != "1h" || len(created.Metrics) != 2 || len(created.Origins) != 2 || created.AnySite || !created.Enabled ||
-		created.Version == "" || created.Created == 0 || created.Created != created.Updated {
+		created.Version == "" || created.Created == 0 || created.Created != created.Updated || created.Specs {
 		t.Fatalf("unexpected created widget %+v", created)
 	}
 	item := "/app/api/widgets/" + created.ID
@@ -138,7 +141,7 @@ func checkWidgets(f developerFixture, owner, other, first, second, legacy, key, 
 	if len(w.Result().Cookies()) != 0 || w.Header().Get("Content-Type") != "application/json; charset=utf-8" {
 		t.Fatal("public widget must be cookie-free JSON")
 	}
-	if len(data) != 7 || data["name"] != "My laptop" || data["range"] != "1h" || data["anySite"] != false || len(data["origins"].([]any)) != 2 {
+	if len(data) != 8 || data["specs"] != nil || data["name"] != "My laptop" || data["range"] != "1h" || data["anySite"] != false || len(data["origins"].([]any)) != 2 {
 		t.Fatalf("unexpected public widget %v", data)
 	}
 	current := data["current"].(map[string]any)
@@ -181,11 +184,52 @@ func checkWidgets(f developerFixture, owner, other, first, second, legacy, key, 
 		t.Fatalf("edit did not change the public metrics %v", data)
 	}
 
+	// Machine specs are opt-in. An edit without specs keeps the stored choice.
+	request("PATCH", item, first, "", edit(updated.Version, `,"specs":1`), origin, 400, owner)
+	updated = parse(request("PATCH", item, first, "", edit(updated.Version, `,"specs":true`), origin, 200, owner))
+	if !updated.Specs {
+		t.Fatal("PATCH did not turn specs on")
+	}
+	updated = parse(request("PATCH", item, first, "", edit(updated.Version, ""), origin, 200, owner))
+	if !updated.Specs {
+		t.Fatal("PATCH without specs cleared it")
+	}
+	specsOf := func() map[string]any {
+		t.Helper()
+		_, data := public(created.ID, 200)
+		specs, _ := data["specs"].(map[string]any)
+		return specs
+	}
+	if specs := specsOf(); len(specs) != 5 || specs["os"] != "darwin" || specs["arch"] != "arm64" || specs["cores"] != 10.0 ||
+		specs["memory"] != 1000.0 || specs["disk"] != 100.0 {
+		t.Fatalf("unexpected specs %v", specs)
+	}
+	updated = parse(request("PATCH", item, first, "", edit(updated.Version, `,"specs":false`), origin, 200, owner))
+	if updated.Specs || specsOf() != nil {
+		t.Fatal("specs off must publish null")
+	}
+	withSpecs := parse(request("POST", path, first, "", body(local, `,"specs":true`), origin, 201, owner))
+	if !withSpecs.Specs {
+		t.Fatal("POST did not store specs")
+	}
+	request("DELETE", "/app/api/widgets/"+withSpecs.ID, first, "", "", origin, 204, owner)
+	updated = parse(request("PATCH", item, first, "", edit(updated.Version, `,"specs":true`), origin, 200, owner))
+
 	// A report older than the stale cutoff is blank.
 	exec("UPDATE overline.servers SET history=$3::jsonb WHERE workspace=$1 AND id=$2", owner, local, reported(91_000))
 	w, data = public(created.ID, 200)
 	if data["current"] != nil || w.Header().Get("Cache-Control") != "public, max-age=30" {
 		t.Fatalf("stale current must be null: %v", data)
+	}
+	if specs, _ := data["specs"].(map[string]any); specs["cores"] != 10.0 {
+		t.Fatalf("specs must survive a stale report: %v", data)
+	}
+	// A report without spec fields publishes nulls.
+	exec("UPDATE overline.servers SET history=$3::jsonb WHERE workspace=$1 AND id=$2", owner, local,
+		fmt.Sprintf(`[{"time":%d,"cpu":1,"kernel":"x"}]`, time.Now().UnixMilli()))
+	_, data = public(created.ID, 200)
+	if specs, _ := data["specs"].(map[string]any); len(specs) != 5 || specs["os"] != nil || specs["arch"] != nil || specs["cores"] != nil || specs["memory"] != nil || specs["disk"] != nil {
+		t.Fatalf("missing spec fields must be null: %v", data)
 	}
 
 	// Disabled, guessed, malformed, deleted and removed-server IDs are 404.

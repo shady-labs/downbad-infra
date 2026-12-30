@@ -6,8 +6,10 @@ import (
 	"encoding/base32"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -35,6 +37,7 @@ type Widget struct {
 	AnySite  bool     `json:"anySite"`
 	Origins  []string `json:"origins"`
 	Enabled  bool     `json:"enabled"`
+	Specs    bool     `json:"specs"`
 	Version  string   `json:"version"`
 	Created  int64    `json:"created"`
 	Updated  int64    `json:"updated"`
@@ -50,11 +53,11 @@ func newWidgetID() string {
 	return strings.ToLower(widgetEncoding.EncodeToString(b[:]))
 }
 
-const widgetColumns = "id,server,name,metrics,range,any_site,origins,enabled,version,created,updated"
+const widgetColumns = "id,server,name,metrics,range,any_site,origins,enabled,specs,version,created,updated"
 
 func scanWidget(row pgx.Row) (Widget, error) {
 	var w Widget
-	err := row.Scan(&w.ID, &w.ServerID, &w.Name, &w.Metrics, &w.Range, &w.AnySite, &w.Origins, &w.Enabled, &w.Version, &w.Created, &w.Updated)
+	err := row.Scan(&w.ID, &w.ServerID, &w.Name, &w.Metrics, &w.Range, &w.AnySite, &w.Origins, &w.Enabled, &w.Specs, &w.Version, &w.Created, &w.Updated)
 	if w.Origins == nil {
 		w.Origins = []string{}
 	}
@@ -95,20 +98,22 @@ func CreateWidget(ctx context.Context, pool *pgxpool.Pool, workspace string, in 
 		}
 		now := time.Now().UnixMilli()
 		out, err = scanWidget(tx.QueryRow(ctx, `INSERT INTO overline.server_widgets
- (id,workspace,server,name,metrics,range,any_site,origins,enabled,version,created,updated)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11) RETURNING `+widgetColumns,
-			newWidgetID(), workspace, in.ServerID, in.Name, in.Metrics, in.Range, in.AnySite, in.Origins, in.Enabled, uuid.NewString(), now))
+ (id,workspace,server,name,metrics,range,any_site,origins,enabled,specs,version,created,updated)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12) RETURNING `+widgetColumns,
+			newWidgetID(), workspace, in.ServerID, in.Name, in.Metrics, in.Range, in.AnySite, in.Origins, in.Enabled, in.Specs, uuid.NewString(), now))
 		return err
 	})
 	return out, err
 }
 
 // UpdateWidget replaces the editable fields when expected is the current version.
-func UpdateWidget(ctx context.Context, pool *pgxpool.Pool, workspace, id, expected string, in Widget) (Widget, error) {
+// A nil specs keeps the stored choice, so a client that predates it never clears it.
+func UpdateWidget(ctx context.Context, pool *pgxpool.Pool, workspace, id, expected string, in Widget, specs *bool) (Widget, error) {
 	out, err := scanWidget(pool.QueryRow(ctx, `UPDATE overline.server_widgets SET
- name=$4,metrics=$5,range=$6,any_site=$7,origins=$8,enabled=$9,version=$10,updated=greatest(created,$11)
+ name=$4,metrics=$5,range=$6,any_site=$7,origins=$8,enabled=$9,version=$10,updated=greatest(created,$11),
+ specs=coalesce($12::boolean,specs)
  WHERE workspace=$1 AND id=$2 AND version=$3 RETURNING `+widgetColumns,
-		workspace, id, expected, in.Name, in.Metrics, in.Range, in.AnySite, in.Origins, in.Enabled, uuid.NewString(), time.Now().UnixMilli()))
+		workspace, id, expected, in.Name, in.Metrics, in.Range, in.AnySite, in.Origins, in.Enabled, uuid.NewString(), time.Now().UnixMilli(), specs))
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return out, err
 	}
@@ -138,21 +143,26 @@ func (s *Store) PublicWidget(ctx context.Context, id string, now int64) (widget 
 		var workspace, server string
 		var at *int64
 		var current publicapi.WidgetReading
+		var specs []byte
 		err := tx.QueryRow(ctx, `SELECT w.workspace,w.server,w.name,w.range,w.metrics,w.any_site,w.origins,
  (h->>'time')::bigint,(h->>'cpu')::float8,
  100*(h->>'memoryUsed')::float8/NULLIF((h->>'memory')::float8,0),
  100*(h->>'diskUsed')::float8/NULLIF((h->>'disk')::float8,0),
- (h->>'rx')::float8/1000,(h->>'tx')::float8/1000
+ (h->>'rx')::float8/1000,(h->>'tx')::float8/1000,
+ CASE WHEN w.specs THEN jsonb_build_object('os',h->'os','arch',h->'arch','cores',h->'cores','memory',h->'memory','disk',h->'disk') END
  FROM overline.server_widgets w
  JOIN overline.servers s ON s.workspace=w.workspace AND s.id=w.server
  CROSS JOIN LATERAL (SELECT s.history->-1 AS h) last
  WHERE w.id=$1 AND w.enabled`, id).Scan(&workspace, &server, &widget.Name, &widget.Range, &widget.Metrics, &widget.AnySite, &widget.Origins,
-			&at, &current.CPU, &current.Memory, &current.Disk, &current.RX, &current.TX)
+			&at, &current.CPU, &current.Memory, &current.Disk, &current.RX, &current.TX, &specs)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return publicapi.ErrPageNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if specs != nil {
+			widget.Specs = widgetSpecs(specs)
 		}
 		if at != nil {
 			current.Time = *at
@@ -169,6 +179,36 @@ func (s *Store) PublicWidget(ctx context.Context, id string, now int64) (widget 
 		return err
 	})
 	return widget, err
+}
+
+// widgetSpecs reads the five spec fields the query selected from the latest
+// accepted report. Specs barely change, so the report's age does not matter.
+// A missing or invalid value becomes null; no other report field is read.
+func widgetSpecs(raw []byte) *publicapi.WidgetSpecs {
+	const safe = 1<<53 - 1
+	var in map[string]any
+	out := &publicapi.WidgetSpecs{}
+	if json.Unmarshal(raw, &in) != nil {
+		return out
+	}
+	if os, ok := in["os"].(string); ok && (os == "linux" || os == "darwin" || os == "windows") {
+		out.OS = &os
+	}
+	if arch, ok := in["arch"].(string); ok && arch != "" && utf8.RuneCountInString(arch) <= 32 {
+		out.Arch = &arch
+	}
+	whole := func(key string, limit float64) *int64 {
+		x, ok := in[key].(float64)
+		if !ok || x != math.Trunc(x) || x < 1 || x > limit {
+			return nil
+		}
+		n := int64(x)
+		return &n
+	}
+	out.Cores = whole("cores", 65536)
+	out.Memory = whole("memory", safe)
+	out.Disk = whole("disk", safe)
+	return out
 }
 
 // averageHistory turns ServerHistory buckets into per-bucket averages.
