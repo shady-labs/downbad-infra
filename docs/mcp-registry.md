@@ -2,6 +2,8 @@
 
 [server.json](../server.json) describes the hosted **xyz.pninefive/mcp** server. Verify the exact name and the Streamable HTTP endpoint `https://pninefive.xyz/mcp` before connecting. The listing installs no software and grants no access.
 
+For the combined OpenAI ZIP use [browser approval](openai-oauth.md). The registry entry below keeps its existing credential setup.
+
 ## First query
 
 1. In a test workspace, open [Integrations → API & CLI → API keys](https://pninefive.xyz/app#developers?api). Create a one-day key with only `monitors:read`.

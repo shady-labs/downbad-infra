@@ -164,6 +164,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	token := cookie(r, h.sessionName)
 	var err error
 	switch {
+	case strings.HasPrefix(r.URL.EscapedPath(), "/app/auth/oauth/"):
+		err = h.oauthConsent(w, r, token)
+		var problem *failure
+		if errors.As(err, &problem) && problem.status != 404 {
+			err = consentResponse(w, problem.status, object{"Problem": problem.message})
+		}
 	case path == "/app/api/email-verification":
 		err = h.confirmEmail(w, r)
 	case path == invitationPath:

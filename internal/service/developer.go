@@ -10,11 +10,12 @@ import (
 
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
 	"github.com/shady-labs/cockblock-api/internal/features"
+	"github.com/shady-labs/cockblock-api/internal/identity"
 	"github.com/shady-labs/cockblock-api/internal/mcp"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 )
 
-var developerBearer = regexp.MustCompile(`^(?i:Bearer) (db[ka]_[a-zA-Z0-9_-]{43})$`)
+var developerBearer = regexp.MustCompile(`^(?i:Bearer) (db[kao]_[a-zA-Z0-9_-]{43})$`)
 
 // Scope checks precede the ordinary workspace handlers. No generic prefix
 // for approvals, agent enrollment, account management or future resources.
@@ -81,8 +82,21 @@ type workspaceHandler func(http.ResponseWriter, *http.Request, string)
 func developerRequest(store *postgres.Store, w http.ResponseWriter, r *http.Request, workspace workspaceHandler) {
 	key := developerBearer.FindStringSubmatch(r.Header.Get("Authorization"))
 	const unauthorized = "A valid scoped developer key is required."
-	if key == nil || len(r.Header.Values("Authorization")) != 1 {
+	canonical := r.URL.EscapedPath() == "/mcp" && r.Host == identity.OAuthHost
+	reject := func() {
+		if canonical {
+			challenge := `Bearer resource_metadata="` + mcp.ResourceMetadataURL + `"`
+			if r.Header.Get("Authorization") != "" {
+				challenge += `, error="invalid_token", error_description="Reconnect to pninefive"`
+			}
+			w.Header().Set("WWW-Authenticate", challenge)
+			apihttp.JSON(w, 401, map[string]string{"error": "Connect to pninefive to use MCP."})
+			return
+		}
 		failure(w, 401, unauthorized)
+	}
+	if key == nil || len(r.Header.Values("Authorization")) != 1 || !canonical && strings.HasPrefix(key[1], "dbo_") {
+		reject()
 		return
 	}
 	path := r.URL.EscapedPath()
@@ -97,7 +111,7 @@ func developerRequest(store *postgres.Store, w http.ResponseWriter, r *http.Requ
 	access, err := store.AuthorizeDeveloper(r.Context(), key[1], operation)
 	switch {
 	case errors.Is(err, postgres.ErrUnknownWorkspace):
-		failure(w, 401, unauthorized)
+		reject()
 		return
 	case errors.Is(err, postgres.ErrDeveloperRateLimit):
 		w.Header().Set("Retry-After", "60")
@@ -155,6 +169,7 @@ func developerRequest(store *postgres.Store, w http.ResponseWriter, r *http.Requ
 	if path == "/mcp" {
 		w.Header().Set("X-Downbad-Correlation", correlation)
 		mcp.ServeWithHooks(w, r, access.Scopes, serve, mcp.Hooks{
+			OAuth: access.OAuth,
 			Audit: func(tool, decision, outcome string) error {
 				return store.RecordCall(r.Context(), access, correlation, tool, decision, outcome)
 			},

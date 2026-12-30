@@ -1,0 +1,14 @@
+:root { color-scheme: light dark; --bg:#f0eee2; --card:#faf8ef; --ink:#22241c; --accent:#613b9b; --line:#ccc8b8 }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#101314; --card:#191d1e; --ink:#f4f2e8; --accent:#b698ec; --line:#414546 }
+}
+body { min-height:100svh; margin:0; display:grid; place-items:center; color:var(--ink); background:radial-gradient(var(--line) 1px, transparent 1px) center/18px 18px var(--bg); font:1rem/1.55 ui-monospace,monospace }
+main { background:var(--card); border:1px solid var(--line); border-left:3px solid var(--accent); max-width:30rem; margin:1rem; padding:clamp(1rem,5vw,2rem); overflow-wrap:anywhere }
+h1 { line-height:1.1; letter-spacing:-.055em }
+span,a { color:var(--accent) }
+section { border-block:1px solid var(--line); padding:1rem 0 }
+form { display:flex; flex-wrap:wrap-reverse; gap:.75rem }
+button,.primary { padding:.75rem 1rem; border:1px solid var(--line); font:inherit; font-weight:bold; display:inline-block; color:inherit; background:var(--bg); cursor:pointer }
+.primary { background:#ffda39; color:#18180c; text-decoration:none; flex:1 0 auto }
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px }
+details { margin-top:1rem; cursor:pointer }

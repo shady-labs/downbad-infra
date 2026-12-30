@@ -94,6 +94,10 @@ BEGIN
   IF to_regprocedure('overline.change_admin(text,text,boolean)') IS NOT NULL THEN
     GRANT EXECUTE ON FUNCTION overline.change_admin(text,text,boolean) TO overline_runtime;
   END IF;
+  IF to_regclass('overline.oauth_tickets') IS NOT NULL THEN
+    REVOKE UPDATE ON overline.oauth_decisions,overline.oauth_tickets FROM overline_runtime;
+    GRANT UPDATE(spent) ON overline.oauth_tickets TO overline_runtime;
+  END IF;
 END;
 $permissions$;
 

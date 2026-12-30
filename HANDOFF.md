@@ -2,6 +2,11 @@
 
 ## Current priorities and pending decisions
 
+**30 Dec 2026 UTC** · [OpenAI OAuth for skills #14](https://github.com/shady-labs/downbad-skills/issues/14). Deploy this API before the combined ZIP. [Contract and rollback](docs/openai-oauth.md) cover migration 043, the existing web gateway, one-project consent, token rotation and Connections revocation. Existing keys, MCP Registry, CLI and agent are unchanged. Muktanshu retains the frontend.
+
+- The disposable hosted OAuth flow, token races, previous API compatibility and full release rehearsal passed. Check CI on the PR. Verify migration preflight, master SHA and sustained worker health.
+- The release owner checks discovery, the exact callback and domain challenge, then completes the dashboard trial using a disposable project. Approved policy URLs, reviewer access and a walkthrough are outstanding. Keep #14 open.
+
 **30 Dec 2026 UTC** · Organizations follow-up for [#173](https://github.com/shady-labs/downbad-interface/issues/173): parts 1–4 of #190 are merged and deployed (Vercel reported each merge commit deployed; health online after 90 s; the deployed SHA was read from GitHub's Vercel status because the Vercel CLI was not available). This change lets owners and admins edit a member's project list after acceptance and adds organization history (migration 042, read and append only). The session adds `user.handle` and `workspaces[].organization` for the web switcher and Members screen in shady-labs/downbad-interface#174.
 
 - Checks: vet, full race suite on disposable TLS PostgreSQL, and the previous release's suites against the migrated schema.

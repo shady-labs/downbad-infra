@@ -178,6 +178,13 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    has_table_privilege('overline.assistant_plans','INSERT') AND
    has_table_privilege('overline.assistant_plans','DELETE') AND
    has_table_privilege('overline.assistant_plans','UPDATE') AND
+   NOT EXISTS (
+     SELECT FROM unnest(ARRAY['oauth_decisions','oauth_tickets']) AS t(name)
+     CROSS JOIN unnest(ARRAY['SELECT','INSERT','DELETE']) AS p(op)
+     WHERE NOT has_table_privilege('overline.'||t.name,p.op) OR has_table_privilege('overline.'||t.name,'UPDATE')
+   ) AND
+   has_column_privilege('overline.oauth_tickets','spent','UPDATE') AND
+   has_column_privilege('overline.developer_keys','oauth_access_expires','UPDATE') AND
    has_table_privilege('overline.developer_keys','SELECT') AND
    has_table_privilege('overline.developer_keys','INSERT') AND
    has_table_privilege('overline.developer_keys','UPDATE') AND
