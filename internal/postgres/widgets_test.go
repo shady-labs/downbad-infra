@@ -46,9 +46,11 @@ func TestServerWidgets(t *testing.T) {
 	exec(seed, owner, local, uuid.NewString(), report)
 	exec(seed, other, foreign, uuid.NewString(), report)
 	exec(seed, owner, removed, uuid.NewString(), "[]")
-	// A report with missing and invalid spec fields.
+	// A report with missing and invalid spec fields. Reports are validated on
+	// ingest, so invalid here means numeric but out of range; TestWidgetSpecs
+	// covers wrong types.
 	partial := uuid.NewString()
-	exec(seed, owner, partial, uuid.NewString(), fmt.Sprintf(`[{"time":%d,"os":"plan9","arch":"","cores":2.5,"memory":"lots","disk":0,"kernel":"6.1"}]`, now-10_000))
+	exec(seed, owner, partial, uuid.NewString(), fmt.Sprintf(`[{"time":%d,"os":"plan9","arch":"","cores":2.5,"memory":0,"disk":-5,"kernel":"6.1"}]`, now-10_000))
 	// Two samples in one 2-minute bucket average to cpu 20, memory 50, rx 3.
 	bucket := (now-600_000)/120_000*120_000 + 1_000
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
