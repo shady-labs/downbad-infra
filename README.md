@@ -46,7 +46,7 @@ An organization holds people with the role `owner`, `admin` or `member`. Each wo
 
 `GET /app/auth/session` keeps `workspace` and `workspaces` and adds `organization` (`slug`, `name`, `role` for the current project), `organizations` (each with the user's role) and `projects` (the projects the user can open in the current organization). A session only works while its user belongs to the project's organization.
 
-The database enforces the rules for older and newer API releases alike. A new workspace gets its own organization. The first person to join an organization with no members becomes its owner. Project access requires organization membership, so nobody reaches a project before joining. The last owner cannot be demoted or removed. Deleting the account still cascades. Leaving an organization (migration 039) removes the person's project access there, with their sessions, API keys, assistant grants, device requests and GitHub connections in those projects; monitors, servers, alerts and history stay. A workspace key claims only a workspace whose organization has no members. API keys are listed and revoked only by the person who issued them. The admin overview lists each project once with its earliest owner and member count. Invitations, below, are in migration 040. Role changes and member removal arrive in a later release ([#190](https://github.com/shady-labs/downbad-infra/issues/190)).
+The database enforces the rules for older and newer API releases alike. A new workspace gets its own organization. The first person to join an organization with no members becomes its owner. Project access requires organization membership, so nobody reaches a project before joining. The last owner cannot be demoted or removed. Deleting the account still cascades. Leaving an organization (migration 039) removes the person's project access there, with their sessions, API keys, assistant grants, device requests and GitHub connections in those projects; monitors, servers, alerts and history stay. A workspace key claims only a workspace whose organization has no members. API keys are listed and revoked only by the person who issued them. The admin overview lists each project once with its earliest owner and member count. Invitations, member removal and role changes are described below ([#190](https://github.com/shady-labs/downbad-infra/issues/190)).
 
 ### Invitations
 
@@ -61,6 +61,15 @@ Owners and admins manage invitations from a session with the `X-Downbad-Workspac
 The link is `/app#invite=<token>`. When email is configured the worker also emails a separate single-use link derived for that delivery, within the shared daily budget and a per-organization allowance. Only digests of either link are stored; neither is logged. Accounts have no email address, so whoever holds a live link can accept it.
 
 `POST /app/api/invitation` takes `{action, token}`. `preview` needs no session and returns the organization, role, inviter, project names and expiry. `accept` needs a signed-in passkey session: it adds the organization role and project access, uses the invitation up and returns the organization and projects. Someone already in the organization gets 409 and the invitation stays pending. An invitation stops working when it expires, is revoked, resent or accepted, or its inviter is no longer an owner or admin. Missing projects are skipped at acceptance. Every invalid case returns the same 400.
+
+### Removing members and changing roles
+
+Send these from a session with the `X-Downbad-Workspace` assertion. The body repeats the role the screen showed (`{"role": "member"}`); if it changed, the API returns 409 and nothing happens.
+
+- `DELETE /app/api/organization/members/{handle}`. Anyone may leave, owners remove anyone and admins remove members. One transaction removes the person's access to every project in the organization, with their sessions, API keys, assistant grants and plans, device requests and GitHub connections there. Invitations they sent stop working. Monitors, servers, alerts, status pages and history stay. Their other organizations are untouched.
+- `PATCH /app/api/organization/members/{handle}` with `{"role": "member", "to": "admin"}`. Owners only. A new owner or admin gets every project. A demoted admin keeps the projects they had until removed.
+
+The last owner can't leave, be removed or be demoted: that returns 409, and the database enforces it too.
 
 ## Admin reports
 
