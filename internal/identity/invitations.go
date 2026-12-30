@@ -54,7 +54,10 @@ func (h *handler) organization(w http.ResponseWriter, r *http.Request, path, slu
 		return nil
 	}
 	if expected := r.Header.Values("X-Downbad-Workspace"); len(expected) != 1 || expected[0] != slug {
-		return fail(403, "Reload the workspace before managing invitations.")
+		return fail(403, "Reload the workspace before changing the organization.")
+	}
+	if handle, ok := strings.CutPrefix(path, organizationPath+"/members/"); ok {
+		return h.member(w, r, handle, slug, user)
 	}
 	rest, ok := strings.CutPrefix(path, organizationPath+"/invitations")
 	if !ok {
@@ -155,14 +158,15 @@ func parseInvitation(data []byte) (invitationRequest, error) {
 	return input, nil
 }
 
-// Lock the organization for writes, so a concurrent role change or removal
-// cannot slip between this check and the change it guards.
+// Lock the organization and the caller's membership for writes, so a
+// concurrent role change or removal cannot slip between this check and the
+// change it guards: a removed or demoted caller is seen once the lock is held.
 func organizationRole(ctx context.Context, tx pgx.Tx, slug, user string, lock bool) (org, role string, err error) {
 	query := `SELECT o.slug,m.role FROM overline.workspaces w JOIN overline.organizations o ON o.slug=w.organization
  JOIN overline.organization_members m ON m.organization=o.slug AND m.user_id=$2
  JOIN overline.app_users u ON u.id=m.user_id AND NOT u.suspended WHERE w.slug=$1`
 	if lock {
-		query += " FOR UPDATE OF o"
+		query += " FOR UPDATE OF o FOR SHARE OF m"
 	}
 	err = tx.QueryRow(ctx, query, slug, user).Scan(&org, &role)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -341,7 +345,7 @@ func (h *handler) acceptInvitation(ctx context.Context, token, key string, now i
 		}
 		var id, org, role string
 		var projects []string
-		err = tx.QueryRow(ctx, `SELECT i.id::text,i.organization,i.role,i.projects `+liveInvitation+` FOR UPDATE OF i,o`, key, now).Scan(&id, &org, &role, &projects)
+		err = tx.QueryRow(ctx, `SELECT i.id::text,i.organization,i.role,i.projects `+liveInvitation+` FOR UPDATE OF i,o FOR SHARE OF im`, key, now).Scan(&id, &org, &role, &projects)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return invitationGone
 		}

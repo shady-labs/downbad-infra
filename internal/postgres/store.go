@@ -198,10 +198,14 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    has_column_privilege('overline.organizations','name','UPDATE') AND
    has_column_privilege('overline.organization_members','role','UPDATE') AND
    NOT has_column_privilege('overline.organization_members','organization','UPDATE') AND
-   NOT EXISTS (
-     SELECT 1 FROM unnest(ARRAY['SELECT','INSERT','UPDATE']) AS p(op)
-     WHERE NOT has_table_privilege('overline.organization_invitations',p.op)
-   ) AND
+   NOT has_column_privilege('overline.organization_members','user_id','UPDATE') AND
+   NOT has_column_privilege('overline.organizations','slug','UPDATE') AND
+   has_table_privilege('overline.organization_invitations','SELECT') AND
+   has_table_privilege('overline.organization_invitations','INSERT') AND
+   NOT has_table_privilege('overline.organization_invitations','UPDATE') AND
+   has_column_privilege('overline.organization_invitations','state','UPDATE') AND
+   NOT has_column_privilege('overline.organization_invitations','inviter','UPDATE') AND
+   NOT has_column_privilege('overline.organization_invitations','email','UPDATE') AND
    NOT has_table_privilege('overline.organization_invitations','DELETE') AND
    has_table_privilege('overline.outbox','UPDATE') AND
    has_table_privilege('overline.platform_admins','SELECT') AND

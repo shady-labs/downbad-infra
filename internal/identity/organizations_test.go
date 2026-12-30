@@ -345,8 +345,54 @@ func TestOrganizations(t *testing.T) {
 		}
 	})
 
+	t.Run("removal and roles", func(t *testing.T) {
+		members := "/app/api/organization/members/"
+		extra := prefix + "-extra"
+		must("INSERT INTO overline.workspaces(slug,token_hash,name,created,organization) VALUES($1,$2,'Extra',$3,$4)", extra, digest(opaque()), stamp, alice)
+		must("INSERT INTO overline.email_recipients(workspace,id,email,created) VALUES($1,'rc','team@example.invalid',0)", alice)
+		project = alice
+		send("DELETE", carol, members+bob, object{"role": "member"}, 403)
+		send("DELETE", alice, members+bob, object{"role": "admin"}, 409)
+		send("DELETE", alice, members+"nobody-here", object{"role": "member"}, 404)
+		send("PATCH", alice, members+carol, object{"role": "member", "to": "member"}, 400)
+		if r := send("PATCH", alice, members+carol, object{"role": "member", "to": "admin"}, 200); r["role"] != "admin" {
+			t.Fatal("promotion", r)
+		}
+		var access int
+		if err := admin.QueryRow(ctx, "SELECT count(*) FROM overline.app_members WHERE user_id=$1 AND workspace IN ($2,$3)", carol, alice, extra).Scan(&access); err != nil || access != 2 {
+			t.Fatal("admin did not get every project", access, err)
+		}
+		send("PATCH", carol, members+bob, object{"role": "member", "to": "admin"}, 403)
+		send("DELETE", carol, members+alice, object{"role": "owner"}, 403)
+		send("DELETE", alice, members+alice, object{"role": "owner"}, 409)
+		send("PATCH", alice, members+alice, object{"role": "owner", "to": "member"}, 409)
+
+		// Carol has a live session and a key in the organization's project.
+		call(carol, "/app/api/developers", object{"name": "carol", "scopes": []string{"monitors:read"}, "expiresInDays": 1}, 201)
+		send("DELETE", alice, members+carol, object{"role": "admin"}, 204)
+		call(carol, "/app/api/workspace", nil, 401)
+		var projects, keys, kept, sessions, own, recipients int
+		if err := admin.QueryRow(ctx, `SELECT
+   (SELECT count(*) FROM overline.app_members m JOIN overline.workspaces w ON w.slug=m.workspace WHERE m.user_id=$1 AND w.organization=$2),
+   (SELECT count(*) FROM overline.developer_keys WHERE issuer=$1 AND revoked IS NULL),
+   (SELECT count(*) FROM overline.developer_keys k JOIN overline.developer_audit a ON a.workspace=k.workspace AND a.key_id=k.id WHERE k.issuer=$1),
+   (SELECT count(*) FROM overline.app_sessions WHERE user_id=$1),
+   (SELECT count(*) FROM overline.app_members WHERE user_id=$1 AND workspace=$1),
+   (SELECT count(*) FROM overline.email_recipients WHERE workspace=$2)`, carol, alice).Scan(&projects, &keys, &kept, &sessions, &own, &recipients); err != nil {
+			t.Fatal(err)
+		}
+		// The key is revoked, not deleted, so the project's key audit stays.
+		if projects != 0 || keys != 0 || kept == 0 || sessions != 0 || own != 1 || recipients != 1 {
+			t.Fatal("removal", projects, keys, kept, sessions, own, recipients)
+		}
+		send("DELETE", alice, members+carol, object{"role": "admin"}, 404)
+		project = ""
+	})
+
 	t.Run("leaving the organization removes project access", func(t *testing.T) {
-		must("DELETE FROM overline.organization_members WHERE organization=$1 AND user_id=$2", alice, bob)
+		project = alice
+		send("DELETE", bob, "/app/api/organization/members/"+bob, object{"role": "member"}, 204)
+		project = ""
 		call(bob, "/app/api/workspace", nil, 401)
 		if s := call(bob, "/app/auth/session", nil, 200); s["user"] != nil {
 			t.Fatal("session survived organization removal", s)
@@ -354,7 +400,7 @@ func TestOrganizations(t *testing.T) {
 		var access, keys, sessions, projects int
 		if err := admin.QueryRow(ctx, `SELECT
    (SELECT count(*) FROM overline.app_members WHERE user_id=$1 AND workspace=$2),
-   (SELECT count(*) FROM overline.developer_keys WHERE issuer=$1 AND workspace=$2),
+   (SELECT count(*) FROM overline.developer_keys WHERE issuer=$1 AND workspace=$2 AND revoked IS NULL),
    (SELECT count(*) FROM overline.app_sessions WHERE user_id=$1),
    (SELECT count(*) FROM overline.workspaces WHERE slug=$2)`, bob, alice).Scan(&access, &keys, &sessions, &projects); err != nil {
 			t.Fatal(err)

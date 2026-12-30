@@ -78,6 +78,11 @@ BEGIN
   IF to_regclass('overline.organization_invitations') IS NOT NULL THEN
     REVOKE DELETE ON overline.organization_invitations FROM overline_runtime;
   END IF;
+  IF to_regprocedure('overline.revoke_departed_keys()') IS NOT NULL THEN
+    REVOKE UPDATE ON overline.organization_invitations FROM overline_runtime;
+    GRANT UPDATE(state,link_hash,email_hash,sent,expires,accepted_by,decided,delivery,delivery_state,delivery_due,attempts,lease,lease_until)
+      ON overline.organization_invitations TO overline_runtime;
+  END IF;
   IF to_regclass('overline.platform_admins') IS NOT NULL THEN
     REVOKE INSERT, UPDATE, DELETE ON overline.platform_admins FROM overline_runtime;
     REVOKE UPDATE, DELETE ON overline.admin_audit FROM overline_runtime;
