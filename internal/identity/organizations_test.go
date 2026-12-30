@@ -91,12 +91,8 @@ func TestOrganizations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	call := func(user, path string, body object, status int) object {
+	send := func(method, user, path string, body object, status int) object {
 		t.Helper()
-		method := "GET"
-		if body != nil {
-			method = "POST"
-		}
 		b, _ := json.Marshal(body)
 		req := httptest.NewRequestWithContext(ctx, method, path, bytes.NewReader(b))
 		req.Header.Set("Origin", brand.Public)
@@ -110,6 +106,13 @@ func TestOrganizations(t *testing.T) {
 		var parsed object
 		_ = json.Unmarshal(result.Body.Bytes(), &parsed)
 		return parsed
+	}
+	call := func(user, path string, body object, status int) object {
+		t.Helper()
+		if body == nil {
+			return send("GET", user, path, nil, status)
+		}
+		return send("POST", user, path, body, status)
 	}
 	slugs := func(list any) []string {
 		var out []string
@@ -177,15 +180,83 @@ func TestOrganizations(t *testing.T) {
 		must("UPDATE overline.organization_members SET role='member' WHERE organization=$1 AND user_id=$2", alice, bob)
 	})
 
-	t.Run("organization membership gates a live session", func(t *testing.T) {
+	var bobKey string
+	t.Run("keys belong to their issuer", func(t *testing.T) {
+		issue := func(user string) string {
+			t.Helper()
+			key := call(user, "/app/api/developers", object{"name": user, "scopes": []string{"monitors:read"}, "expiresInDays": 1}, 201)
+			return key["key"].(object)["id"].(string)
+		}
+		call(alice, "/app/auth/workspace/select", object{"slug": alice}, 200)
+		aliceKey := issue(alice)
+		bobKey = issue(bob)
+		listed := func(user string) []string {
+			var ids []string
+			for _, k := range call(user, "/app/api/developers", nil, 200)["keys"].([]any) {
+				ids = append(ids, k.(object)["id"].(string))
+			}
+			return ids
+		}
+		if got := listed(bob); len(got) != 1 || got[0] != bobKey {
+			t.Fatal("member saw a teammate's key", got)
+		}
+		if got := listed(alice); len(got) != 1 || got[0] != aliceKey {
+			t.Fatal("owner saw a teammate's key", got)
+		}
+		send("DELETE", bob, "/app/api/developers/"+aliceKey, nil, 404)
+		var revoked bool
+		if err := admin.QueryRow(ctx, "SELECT revoked IS NOT NULL FROM overline.developer_keys WHERE workspace=$1 AND id=$2", alice, aliceKey).Scan(&revoked); err != nil || revoked {
+			t.Fatal("teammate revoked a key", err)
+		}
+	})
+
+	t.Run("admin overview lists each project once", func(t *testing.T) {
+		var sql string
+		for _, q := range overviewQueries {
+			if q.field == "workspaces" {
+				sql = q.sql
+			}
+		}
+		rows, err := admin.Query(ctx, "SELECT slug,handle,members FROM ("+sql+") w WHERE slug=$1", alice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var seen int
+		for rows.Next() {
+			var slug, handle string
+			var members int
+			if err := rows.Scan(&slug, &handle, &members); err != nil || handle != alice || members != 2 {
+				t.Fatal("overview row", handle, members, err)
+			}
+			seen++
+		}
+		if seen != 1 {
+			t.Fatal("project listed", seen, "times")
+		}
+	})
+
+	t.Run("leaving the organization removes project access", func(t *testing.T) {
 		must("DELETE FROM overline.organization_members WHERE organization=$1 AND user_id=$2", alice, bob)
 		call(bob, "/app/api/workspace", nil, 401)
 		if s := call(bob, "/app/auth/session", nil, 200); s["user"] != nil {
 			t.Fatal("session survived organization removal", s)
 		}
-		var monitors int
-		if err := admin.QueryRow(ctx, "SELECT count(*) FROM overline.workspaces WHERE slug=$1", alice).Scan(&monitors); err != nil || monitors != 1 {
-			t.Fatal("project data removed", err)
+		var access, keys, sessions, projects int
+		if err := admin.QueryRow(ctx, `SELECT
+   (SELECT count(*) FROM overline.app_members WHERE user_id=$1 AND workspace=$2),
+   (SELECT count(*) FROM overline.developer_keys WHERE issuer=$1 AND workspace=$2),
+   (SELECT count(*) FROM overline.app_sessions WHERE user_id=$1),
+   (SELECT count(*) FROM overline.workspaces WHERE slug=$2)`, bob, alice).Scan(&access, &keys, &sessions, &projects); err != nil {
+			t.Fatal(err)
+		}
+		if access != 0 || keys != 0 || sessions != 0 || projects != 1 {
+			t.Fatal("leaving kept access or removed the project", access, keys, sessions, projects)
+		}
+		// Bob's own organizations are untouched.
+		var own int
+		if err := admin.QueryRow(ctx, "SELECT count(*) FROM overline.app_members WHERE user_id=$1", bob).Scan(&own); err != nil || own != 2 {
+			t.Fatal("left other organizations", own, err)
 		}
 	})
 

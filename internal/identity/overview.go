@@ -24,7 +24,10 @@ var overviewQueries = []struct {
             max(last_sign_in) FILTER (WHERE rp_scope='legacy') AS legacy_login
           FROM overline.app_passkeys GROUP BY user_id
         ) p ON p.user_id=u.id ORDER BY u.created DESC`, true},
-	{"workspaces", `SELECT w.slug,w.name,u.handle,w.page_enabled,
+	{"workspaces", `SELECT w.slug,w.name,
+        (SELECT u.handle FROM overline.organization_members o JOIN overline.app_users u ON u.id=o.user_id
+         WHERE o.organization=w.organization AND o.role='owner' ORDER BY o.joined,u.handle LIMIT 1) AS handle,
+        (SELECT count(*)::int FROM overline.app_members WHERE workspace=w.slug) AS members,w.page_enabled,
         coalesce(w.monitor_limit,CASE WHEN w.self_serve THEN 3 ELSE 100 END) AS monitor_limit,
         coalesce(w.hook_limit,CASE WHEN w.self_serve THEN 3 ELSE 25 END) AS hook_limit,
         w.server_limit,w.agent_signup,w.webhook_signup,
@@ -32,8 +35,7 @@ var overviewQueries = []struct {
         (SELECT count(*)::int FROM overline.servers WHERE workspace=w.slug) AS servers,
         (SELECT count(*)::int FROM overline.subscriptions WHERE workspace=w.slug) AS hooks,
         (SELECT count(*)::int FROM overline.incidents WHERE workspace=w.slug AND resolved IS NULL) AS incidents
-        FROM overline.workspaces w LEFT JOIN overline.app_members m ON m.workspace=w.slug
-        LEFT JOIN overline.app_users u ON u.id=m.user_id ORDER BY w.created DESC`, false},
+        FROM overline.workspaces w ORDER BY w.created DESC`, false},
 	{"monitors", `SELECT id,workspace,name,due,kind,state,paused,checked,failures
         FROM overline.monitors ORDER BY checked DESC NULLS LAST`, false},
 	{"servers", `SELECT id,workspace,name,history->-1->>'time' AS seen,
