@@ -53,7 +53,8 @@ func TestWidget(t *testing.T) {
 	history := WidgetHistory{Until: at, Width: 120_000, Slots: 30, Items: []WidgetReading{reading(at - 240_000), reading(at - 120_000)}}
 	store := &widgetStore{widgets: map[string]Widget{
 		fresh: {Name: "Legion", Range: "1h", Metrics: []string{"cpu", "network"}, Origins: []string{"https://muktanshu.xyz"}, Current: &recent, History: history},
-		old:   {Name: "Old", Range: "24h", Metrics: []string{"memory"}, AnySite: true, Current: &stale, History: history},
+		old: {Name: "Old", Range: "24h", Metrics: []string{"memory"}, AnySite: true, Current: &stale, History: history,
+			Specs: &WidgetSpecs{OS: ptr("linux"), Cores: ptr(int64(4)), Memory: ptr(int64(8 << 30))}},
 		empty: {Name: "New", Range: "7d", Metrics: []string{"disk"}, AnySite: true},
 		edge:  {Name: "Edge", Range: "1h", Metrics: []string{"disk"}, AnySite: true, Current: &nearly},
 	}}
@@ -82,7 +83,7 @@ func TestWidget(t *testing.T) {
 	for k := range body {
 		keys = append(keys, k)
 	}
-	if len(body) != 7 || body["name"] != "Legion" || body["range"] != "1h" || body["anySite"] != false {
+	if len(body) != 8 || body["specs"] != nil || body["name"] != "Legion" || body["range"] != "1h" || body["anySite"] != false {
 		t.Fatalf("unexpected widget fields %v", keys)
 	}
 	for _, forbidden := range []string{"host", "ip", "server", "workspace", "slug", "agent", "version", "id"} {
@@ -110,6 +111,11 @@ func TestWidget(t *testing.T) {
 	body = decode(w)
 	if w.Code != 200 || body["current"] != nil || w.Header().Get("Cache-Control") != "public, max-age=30" {
 		t.Fatalf("stale current: %d %s", w.Code, w.Body)
+	}
+	// Specs ignore the stale cutoff and the metric filter, and hold exactly five keys.
+	specs, _ := body["specs"].(map[string]any)
+	if len(specs) != 5 || specs["os"] != "linux" || specs["arch"] != nil || specs["cores"] != 4.0 || specs["memory"] != float64(8<<30) || specs["disk"] != nil {
+		t.Fatalf("specs: %v", specs)
 	}
 	for _, raw := range body["history"].(map[string]any)["items"].([]any) {
 		item := raw.(map[string]any)

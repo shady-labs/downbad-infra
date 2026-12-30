@@ -75,6 +75,11 @@ func route(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, slug, suf
 				return e
 			}
 			in.ServerID = id
+			specs, e := specsField(body)
+			if e != nil {
+				return e
+			}
+			in.Specs = specs != nil && *specs
 			out, err := postgres.CreateWidget(ctx, pool, slug, in)
 			if err != nil {
 				return storage(err)
@@ -102,7 +107,11 @@ func route(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, slug, suf
 		if e != nil {
 			return e
 		}
-		out, err := postgres.UpdateWidget(ctx, pool, slug, id, version, in)
+		specs, e := specsField(body)
+		if e != nil {
+			return e
+		}
+		out, err := postgres.UpdateWidget(ctx, pool, slug, id, version, in, specs)
 		if err != nil {
 			return storage(err)
 		}
@@ -167,6 +176,19 @@ func fields(body map[string]any) (postgres.Widget, *features.Error) {
 		return out, bad("enabled must be true or false.")
 	}
 	return out, nil
+}
+
+// specsField returns nil when specs is absent, so PATCH keeps the stored value.
+func specsField(body map[string]any) (*bool, *features.Error) {
+	value, present := body["specs"]
+	if !present {
+		return nil, nil
+	}
+	specs, ok := value.(bool)
+	if !ok {
+		return nil, bad("specs must be true or false.")
+	}
+	return &specs, nil
 }
 
 func metrics(value any) ([]string, *features.Error) {

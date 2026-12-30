@@ -2,8 +2,10 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,11 +40,17 @@ func TestServerWidgets(t *testing.T) {
 	}()
 	now := time.Now().UnixMilli()
 	local, foreign, removed := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	report := fmt.Sprintf(`[{"time":%d,"cpu":20,"memory":1000,"memoryUsed":250,"disk":200,"diskUsed":50,"rx":4000,"tx":2000,"hostname":"legion"}]`, now-10_000)
+	report := fmt.Sprintf(`[{"time":%d,"cpu":20,"memory":1000,"memoryUsed":250,"disk":200,"diskUsed":50,"rx":4000,"tx":2000,"hostname":"legion",`+
+		`"os":"linux","arch":"arm64","cores":8,"kernel":"6.8.0-secret","uptime":12345,"interfaces":[{"slot":1,"state":"ok"}],"services":{"docker":true}}]`, now-10_000)
 	const seed = "INSERT INTO overline.servers(workspace,id,name,token_hash,created,history) VALUES($1,$2,'Legion',$3,0,$4::jsonb)"
 	exec(seed, owner, local, uuid.NewString(), report)
 	exec(seed, other, foreign, uuid.NewString(), report)
 	exec(seed, owner, removed, uuid.NewString(), "[]")
+	// A report with missing and invalid spec fields. Reports are validated on
+	// ingest, so invalid here means numeric but out of range; TestWidgetSpecs
+	// covers wrong types.
+	partial := uuid.NewString()
+	exec(seed, owner, partial, uuid.NewString(), fmt.Sprintf(`[{"time":%d,"os":"plan9","arch":"","cores":2.5,"memory":0,"disk":-5,"kernel":"6.1"}]`, now-10_000))
 	// Two samples in one 2-minute bucket average to cpu 20, memory 50, rx 3.
 	bucket := (now-600_000)/120_000*120_000 + 1_000
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -62,7 +70,7 @@ func TestServerWidgets(t *testing.T) {
 	input := Widget{ServerID: local, Name: "Legion", Metrics: []string{"cpu", "network"}, Range: "1h", Origins: []string{"https://muktanshu.xyz"}, Enabled: true}
 	created, err := CreateWidget(ctx, pool, owner, input)
 	if err != nil || !publicapi.WidgetID.MatchString(created.ID) || created.ID == local || created.ServerID != local || created.Version == "" ||
-		created.Created != created.Updated || created.Created < now || len(created.Metrics) != 2 || created.Origins[0] != "https://muktanshu.xyz" {
+		created.Created != created.Updated || created.Created < now || len(created.Metrics) != 2 || created.Origins[0] != "https://muktanshu.xyz" || created.Specs {
 		t.Fatalf("create: %+v %v", created, err)
 	}
 	for name, server := range map[string]string{"other workspace server": foreign, "unknown server": uuid.NewString()} {
@@ -81,25 +89,27 @@ func TestServerWidgets(t *testing.T) {
 
 	edit := input
 	edit.Name, edit.Metrics, edit.Range, edit.AnySite, edit.Origins = "Laptop", []string{"memory"}, "24h", true, []string{}
-	if _, err := UpdateWidget(ctx, pool, owner, created.ID, "stale", edit); !errors.Is(err, ErrWidgetStale) {
+	if _, err := UpdateWidget(ctx, pool, owner, created.ID, "stale", edit, nil); !errors.Is(err, ErrWidgetStale) {
 		t.Fatalf("stale edit: %v", err)
 	}
-	if _, err := UpdateWidget(ctx, pool, other, created.ID, created.Version, edit); !errors.Is(err, ErrWidgetMissing) {
+	if _, err := UpdateWidget(ctx, pool, other, created.ID, created.Version, edit, nil); !errors.Is(err, ErrWidgetMissing) {
 		t.Fatalf("cross-workspace edit: %v", err)
 	}
-	if _, err := UpdateWidget(ctx, pool, owner, "aaaaaaaaaaaaaaaaaaaaaaaaaa", created.Version, edit); !errors.Is(err, ErrWidgetMissing) {
+	if _, err := UpdateWidget(ctx, pool, owner, "aaaaaaaaaaaaaaaaaaaaaaaaaa", created.Version, edit, nil); !errors.Is(err, ErrWidgetMissing) {
 		t.Fatalf("unknown edit: %v", err)
 	}
-	updated, err := UpdateWidget(ctx, pool, owner, created.ID, created.Version, edit)
-	if err != nil || updated.Version == created.Version || updated.Name != "Laptop" || updated.Range != "24h" || !updated.AnySite ||
+	on, off := true, false
+	updated, err := UpdateWidget(ctx, pool, owner, created.ID, created.Version, edit, &on)
+	if err != nil || !updated.Specs || updated.Version == created.Version || updated.Name != "Laptop" || updated.Range != "24h" || !updated.AnySite ||
 		len(updated.Origins) != 0 || updated.ServerID != local || updated.Created != created.Created || updated.Updated < created.Updated {
 		t.Fatalf("edit: %+v %v", updated, err)
 	}
-	if _, err := UpdateWidget(ctx, pool, owner, created.ID, created.Version, input); !errors.Is(err, ErrWidgetStale) {
+	if _, err := UpdateWidget(ctx, pool, owner, created.ID, created.Version, input, nil); !errors.Is(err, ErrWidgetStale) {
 		t.Fatalf("second edit with the old version: %v", err)
 	}
-	if updated, err = UpdateWidget(ctx, pool, owner, created.ID, updated.Version, input); err != nil {
-		t.Fatal(err)
+	// An edit without specs, as from an older client, keeps the stored choice.
+	if updated, err = UpdateWidget(ctx, pool, owner, created.ID, updated.Version, input, nil); err != nil || !updated.Specs {
+		t.Fatalf("edit without specs: %+v %v", updated, err)
 	}
 
 	widget, err := store.PublicWidget(ctx, created.ID, now)
@@ -123,6 +133,50 @@ func TestServerWidgets(t *testing.T) {
 	if !found {
 		t.Fatalf("history must average each bucket: %+v", h.Items)
 	}
+	specKeys := func(w publicapi.Widget) map[string]any {
+		t.Helper()
+		var body map[string]any
+		raw, _ := json.Marshal(w)
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Fatal(err)
+		}
+		for _, leak := range []string{"kernel", "uptime", "hostname", "legion", "6.8.0-secret", "interfaces", "services", "docker"} {
+			if bytesContain(raw, leak) {
+				t.Fatalf("public widget leaked %q: %s", leak, raw)
+			}
+		}
+		specs, _ := body["specs"].(map[string]any)
+		return specs
+	}
+	specs := specKeys(widget)
+	if len(specs) != 5 || specs["os"] != "linux" || specs["arch"] != "arm64" || specs["cores"] != 8.0 || specs["memory"] != 1000.0 || specs["disk"] != 200.0 {
+		t.Fatalf("specs: %v", specs)
+	}
+	// Specs come from the latest report however old it is.
+	if late, err := store.PublicWidget(ctx, created.ID, now+86_400_000); err != nil || late.Specs == nil || *late.Specs.Cores != 8 {
+		t.Fatalf("old report specs: %+v %v", late.Specs, err)
+	}
+	if updated, err = UpdateWidget(ctx, pool, owner, created.ID, updated.Version, input, &off); err != nil || updated.Specs {
+		t.Fatalf("turn specs off: %+v %v", updated, err)
+	}
+	if w, err := store.PublicWidget(ctx, created.ID, now); err != nil || w.Specs != nil || specKeys(w) != nil {
+		t.Fatalf("specs off must be null: %+v %v", w.Specs, err)
+	}
+	withSpecs := input
+	withSpecs.Specs = true
+	withSpecs.ServerID = partial
+	bad, err := CreateWidget(ctx, pool, owner, withSpecs)
+	if err != nil || !bad.Specs {
+		t.Fatalf("create with specs: %+v %v", bad, err)
+	}
+	if w, err := store.PublicWidget(ctx, bad.ID, now); err != nil || w.Specs == nil {
+		t.Fatalf("partial report: %+v %v", w, err)
+	} else if specs := specKeys(w); len(specs) != 5 || specs["os"] != nil || specs["arch"] != nil || specs["cores"] != nil || specs["memory"] != nil || specs["disk"] != nil {
+		t.Fatalf("invalid spec fields must be null: %v", specs)
+	}
+	if err := DeleteWidget(ctx, pool, owner, bad.ID); err != nil {
+		t.Fatal(err)
+	}
 	hidden := func(name, id string) {
 		t.Helper()
 		if _, err := store.PublicWidget(ctx, id, now); !errors.Is(err, publicapi.ErrPageNotFound) {
@@ -133,7 +187,7 @@ func TestServerWidgets(t *testing.T) {
 	hidden("server id", local)
 	disabled := input
 	disabled.Enabled = false
-	if updated, err = UpdateWidget(ctx, pool, owner, created.ID, updated.Version, disabled); err != nil {
+	if updated, err = UpdateWidget(ctx, pool, owner, created.ID, updated.Version, disabled, nil); err != nil {
 		t.Fatal(err)
 	}
 	hidden("disabled", created.ID)
@@ -141,11 +195,13 @@ func TestServerWidgets(t *testing.T) {
 	// A server that never reported still resolves, with no current reading.
 	in := input
 	in.ServerID = removed
+	in.Specs = true
 	pending, err := CreateWidget(ctx, pool, owner, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w, err := store.PublicWidget(ctx, pending.ID, now); err != nil || w.Current != nil || len(w.History.Items) != 0 {
+	if w, err := store.PublicWidget(ctx, pending.ID, now); err != nil || w.Current != nil || len(w.History.Items) != 0 ||
+		w.Specs == nil || w.Specs.OS != nil || w.Specs.Arch != nil || w.Specs.Cores != nil || w.Specs.Memory != nil || w.Specs.Disk != nil {
 		t.Fatalf("pending server: %+v %v", w, err)
 	}
 	exec("DELETE FROM overline.servers WHERE workspace=$1 AND id=$2", owner, removed)
@@ -176,4 +232,26 @@ func TestServerWidgets(t *testing.T) {
 		t.Fatalf("second delete: %v", err)
 	}
 	hidden("deleted", created.ID)
+}
+
+func bytesContain(b []byte, s string) bool { return strings.Contains(string(b), s) }
+
+// widgetSpecs reads only the five spec fields and nulls anything invalid.
+func TestWidgetSpecs(t *testing.T) {
+	encode := func(s *publicapi.WidgetSpecs) string {
+		raw, _ := json.Marshal(s)
+		return string(raw)
+	}
+	for raw, want := range map[string]string{
+		`{"os":"windows","arch":"amd64","cores":16,"memory":34359738368,"disk":1000204886016}`: `{"os":"windows","arch":"amd64","cores":16,"memory":34359738368,"disk":1000204886016}`,
+		`{"os":null,"arch":null,"cores":null,"memory":null,"disk":null}`:                       `{"os":null,"arch":null,"cores":null,"memory":null,"disk":null}`,
+		`{"os":"plan9","arch":"","cores":0,"memory":-1,"disk":1.5}`:                            `{"os":null,"arch":null,"cores":null,"memory":null,"disk":null}`,
+		`{"os":1,"arch":["x"],"cores":"8","memory":"8","disk":true,"kernel":"6.8"}`:            `{"os":null,"arch":null,"cores":null,"memory":null,"disk":null}`,
+		`{"cores":65537,"arch":"` + strings.Repeat("x", 33) + `"}`:                             `{"os":null,"arch":null,"cores":null,"memory":null,"disk":null}`,
+		`not json`: `{"os":null,"arch":null,"cores":null,"memory":null,"disk":null}`,
+	} {
+		if got := encode(widgetSpecs([]byte(raw))); got != want {
+			t.Errorf("%s: got %s want %s", raw, got, want)
+		}
+	}
 }

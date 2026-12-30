@@ -12,7 +12,7 @@ Keep external website measurements limited to typed facts from an asset-bound re
 
 ## System stats widgets
 
-The [widget contract](../README.md#embeddable-system-stats-widgets) is shared with the web builder and embed page. Keep the field names, the 26-character `[a-z2-7]` public ID and the 404 cases unchanged. Never derive the public ID from a server, add host, address, workspace or agent fields to `/widget/{id}/data`, or expose widgets through bearer keys, MCP, OpenAPI or status snapshots. Readings past the stale cutoff are `null`, and caching never outlasts it. Test isolation, the cap, stale edits and removed servers on disposable TLS PostgreSQL.
+The [widget contract](../README.md#embeddable-system-stats-widgets) is shared with the web builder and embed page. Keep the field names, the 26-character `[a-z2-7]` public ID and the 404 cases unchanged. Never derive the public ID from a server, add host, address, workspace or agent fields to `/widget/{id}/data`, or expose widgets through bearer keys, MCP, OpenAPI or status snapshots. Readings past the stale cutoff are `null`, and caching never outlasts it. `specs` holds exactly `os`, `arch`, `cores`, `memory` and `disk` from the latest report and is `null` when off; never add kernel, uptime or other report fields, and keep a PATCH without `specs` from changing it. Test isolation, the cap, stale edits and removed servers on disposable TLS PostgreSQL.
 
 ## GitHub service imports
 

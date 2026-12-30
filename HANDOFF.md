@@ -2,6 +2,12 @@
 
 ## Current priorities and pending decisions
 
+**31 Dec 2026 UTC** · Widget machine specs, follow-up to [#210](https://github.com/shady-labs/downbad-infra/issues/210) (merged and live in #211). The web half is built in parallel against the same contract.
+
+- Scope: migration 048 adds `server_widgets.specs boolean NOT NULL DEFAULT false`. Dashboard widgets gain `specs` (POST default false; PATCH without it keeps the stored value). `GET /widget/{id}/data` gains `specs`: `null` when off, otherwise exactly OS family, architecture, cores and total memory and disk from the latest accepted report regardless of age, each `null` when missing or invalid. Nothing else changes. See the [README section](README.md#embeddable-system-stats-widgets).
+- Checks: TestWidget and TestWidgetSpecs ran locally; TestServerWidgets and TestDeveloperLifecycle/*/widgets assert toggling, keep-on-omit, exact keys and no kernel or uptime on disposable TLS PostgreSQL in CI.
+- Release: merge authorized. The guarded production build applies 048 automatically. Verify the deployed SHA, health and an anonymous widget read. Rollback: revert the code; the column stays unused.
+
 **31 Dec 2026 UTC** · [Embeddable system stats widget #210](https://github.com/shady-labs/downbad-infra/issues/210), API half. The web builder and `/widget/<id>` embed page are shady-labs/downbad-interface#202, built against the same wire contract and released after this API is deployed. First target: a laptop's stats on the owner's portfolio.
 
 - Scope: dashboard routes `GET, POST /app/api/widgets` and `PATCH, DELETE /app/api/widgets/{id}`, the public `GET /widget/{id}/data`, and migration 047 (one new table, `overline.server_widgets`, with runtime grants). Additive only: no existing table, route, bearer scope, MCP tool or agent changes. See the [README section](README.md#embeddable-system-stats-widgets).

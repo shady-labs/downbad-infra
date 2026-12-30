@@ -27,6 +27,19 @@ type Widget struct {
 	Origins []string       `json:"origins"`
 	Current *WidgetReading `json:"current"`
 	History WidgetHistory  `json:"history"`
+	// Specs is null unless the owner turned it on.
+	Specs *WidgetSpecs `json:"specs"`
+}
+
+// WidgetSpecs holds exactly the machine facts a widget may show. Memory and
+// disk are total bytes. It must never grow a kernel, uptime, hostname,
+// interface or service field.
+type WidgetSpecs struct {
+	OS     *string `json:"os"`
+	Arch   *string `json:"arch"`
+	Cores  *int64  `json:"cores"`
+	Memory *int64  `json:"memory"`
+	Disk   *int64  `json:"disk"`
 }
 
 type WidgetReading struct {
