@@ -12,6 +12,8 @@
 
 **Website security** · Existing public HTTP monitors now [collect private security observations](docs/website-monitoring.md) during normal checks. A site can return 200 and have a certificate warning. Review [DNS baselines](docs/security-baselines.md) and [limited domain lookups](docs/domain-expiry.md). Content comparison and [webhook delivery](docs/security-notifications.md) require separate opt-in.
 
+**Planned for Sprint 5.5** · The [security roadmap](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md) starts with opt-in [Linux and Docker signals](https://github.com/shady-labs/downbad-agent/issues/17) and [private review](https://github.com/shady-labs/downbad-interface/issues/54). Server enrollment grants no permission to collect these signals. A gap in collection leaves coverage unknown even if uptime is healthy.
+
 **Security findings** · [Review and manage a finding](docs/security-findings.md) from the API or source-built CLI. Each asset and rule has a single record. Exceptions expire automatically and a fresh passing observation verifies recovery.
 
 **Regional packaging** · Run `sh scripts/package-probe.sh bom1` or `sh scripts/package-probe.sh sin1` from the repository root. Each build prints its own directory under `TMPDIR` (default `/tmp`). Deploy only that directory to the matching [regional project](docs/http-locations.md).
