@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Invite people to an organization as an admin or a member of chosen projects. The link is shown once to the inviter and also emailed when email is configured. Links are single-use, expire after 7 days, are stored only as digests, and grant nothing until a signed-in passkey user accepts.
+
 - Keep shared projects safe for several people. Each person sees and revokes only their own API keys. Leaving an organization removes that person's access, keys and grants in its projects without touching monitors or history. The admin overview lists each project once.
 
 - Model organizations with owner, admin and member roles. Each existing workspace becomes the project of a personal organization owned by its current user. The session also reports the organization, role and accessible projects. Existing fields, slugs, cookies, keys and agent enrollments are unchanged.

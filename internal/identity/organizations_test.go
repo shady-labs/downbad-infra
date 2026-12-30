@@ -42,8 +42,8 @@ func TestOrganizations(t *testing.T) {
 	}
 	pool, admin := open(runtimeURL), open(adminURL)
 	prefix := "org-" + uuid.NewString()[:8]
-	alice, bob, spare := prefix+"-alice", prefix+"-bob", prefix+"-spare"
-	tokens := map[string]string{alice: opaque(), bob: opaque()}
+	alice, bob, carol, spare := prefix+"-alice", prefix+"-bob", prefix+"-carol", prefix+"-spare"
+	tokens := map[string]string{alice: opaque(), bob: opaque(), carol: opaque()}
 	spareKey := "ovl_" + opaque()
 	stamp := time.Now().UnixMilli()
 	defer func() {
@@ -91,13 +91,20 @@ func TestOrganizations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// project, when set, is the X-Downbad-Workspace assertion a dashboard tab sends.
+	var project string
 	send := func(method, user, path string, body object, status int) object {
 		t.Helper()
 		b, _ := json.Marshal(body)
 		req := httptest.NewRequestWithContext(ctx, method, path, bytes.NewReader(b))
 		req.Header.Set("Origin", brand.Public)
 		req.Header.Set("Content-Type", "application/json")
-		req.AddCookie(&http.Cookie{Name: "__Host-overline-session", Value: tokens[user]})
+		if user != "" {
+			req.AddCookie(&http.Cookie{Name: "__Host-overline-session", Value: tokens[user]})
+		}
+		if project != "" {
+			req.Header.Set("X-Downbad-Workspace", project)
+		}
 		result := httptest.NewRecorder()
 		app.ServeHTTP(result, req)
 		if result.Code != status {
@@ -113,6 +120,14 @@ func TestOrganizations(t *testing.T) {
 			return send("GET", user, path, nil, status)
 		}
 		return send("POST", user, path, body, status)
+	}
+	names := func(list any) []string {
+		var out []string
+		items, _ := list.([]any)
+		for _, item := range items {
+			out = append(out, item.(string))
+		}
+		return out
 	}
 	slugs := func(list any) []string {
 		var out []string
@@ -180,6 +195,100 @@ func TestOrganizations(t *testing.T) {
 		must("UPDATE overline.organization_members SET role='member' WHERE organization=$1 AND user_id=$2", alice, bob)
 	})
 
+	t.Run("invitations", func(t *testing.T) {
+		const invites = "/app/api/organization/invitations"
+		member := object{"email": " Carol@Example.invalid ", "role": "member", "projects": []string{alice}}
+		project = alice
+		call(bob, invites, member, 403)
+		project = ""
+		call(alice, invites, member, 403)
+		project = alice
+		call(alice, invites, object{"email": "x@example.invalid", "role": "member", "projects": []string{bob}}, 400)
+		call(alice, invites, object{"email": "x@example.invalid", "role": "owner", "projects": []string{alice}}, 400)
+		created := call(alice, invites, member, 201)
+		link := created["link"].(string)
+		token := link[strings.Index(link, "#invite=")+8:]
+		view := created["invitation"].(object)
+		if !strings.HasPrefix(link, brand.Public+"/app#invite=") || view["email"] != "carol@example.invalid" || view["delivery"] != "unavailable" || view["state"] != "pending" {
+			t.Fatal("created invitation", created)
+		}
+		var stored int
+		if err := admin.QueryRow(ctx, "SELECT count(*) FROM overline.organization_invitations WHERE link_hash=$1 AND id=$2", digest(token), view["id"]).Scan(&stored); err != nil || stored != 1 {
+			t.Fatal("link digest not stored", err)
+		}
+		call(alice, invites, member, 409)
+
+		preview := func(token string, status int) object {
+			t.Helper()
+			return send("POST", "", "/app/api/invitation", object{"action": "preview", "token": token}, status)
+		}
+		accept := func(user, token string, status int) object {
+			t.Helper()
+			return send("POST", user, "/app/api/invitation", object{"action": "accept", "token": token}, status)
+		}
+		if p := preview(token, 200); p["organization"] != alice || p["role"] != "member" || strings.Join(names(p["projects"]), ",") != alice {
+			t.Fatal("preview", p)
+		}
+		accept("", token, 401)
+
+		id := view["id"].(string)
+		call(alice, invites+"/"+id+"/resend", object{}, 429)
+		must("UPDATE overline.organization_invitations SET sent=sent-60000 WHERE id=$1", id)
+		resent := call(alice, invites+"/"+id+"/resend", object{}, 200)["link"].(string)
+		fresh := resent[strings.Index(resent, "#invite=")+8:]
+		preview(token, 400)
+		accept(carol, token, 400)
+
+		joined := accept(carol, fresh, 200)
+		if joined["organization"].(object)["slug"] != alice || joined["organization"].(object)["role"] != "member" || strings.Join(slugs(joined["projects"]), ",") != alice+":"+alice {
+			t.Fatal("accepted", joined)
+		}
+		accept(carol, fresh, 400)
+		call(carol, "/app/auth/workspace/select", object{"slug": alice}, 200)
+		project = alice
+		if org := call(carol, "/app/api/organization", nil, 200); org["role"] != "member" || org["invitations"] != nil || len(org["members"].([]any)) != 3 {
+			t.Fatal("member view", org)
+		}
+		call(carol, invites, object{"email": "y@example.invalid", "role": "member", "projects": []string{alice}}, 403)
+
+		// Someone already in the organization cannot use up an invitation.
+		other := call(alice, invites, object{"email": "bob@example.invalid", "role": "admin"}, 201)
+		otherToken := other["link"].(string)[strings.Index(other["link"].(string), "#invite=")+8:]
+		accept(bob, otherToken, 409)
+		preview(otherToken, 200)
+		otherID := other["invitation"].(object)["id"].(string)
+		send("DELETE", alice, invites+"/"+otherID, nil, 204)
+		send("DELETE", alice, invites+"/"+otherID, nil, 404)
+		preview(otherToken, 400)
+
+		// The emailed link is a second, independent proof; an expired invitation
+		// accepts neither and no longer blocks a new one for that address.
+		emailed := call(alice, invites, object{"email": "dave@example.invalid", "role": "member", "projects": []string{alice}}, 201)
+		emailedID, emailToken := emailed["invitation"].(object)["id"].(string), opaque()
+		must("UPDATE overline.organization_invitations SET email_hash=$2 WHERE id=$1", emailedID, digest(emailToken))
+		preview(emailToken, 200)
+		must("UPDATE overline.organization_invitations SET expires=sent+1 WHERE id=$1", emailedID)
+		preview(emailToken, 400)
+		again := call(alice, invites, object{"email": "dave@example.invalid", "role": "member", "projects": []string{alice}}, 201)["link"].(string)
+		againToken := again[strings.Index(again, "#invite=")+8:]
+		// An invitation stops working once its inviter is no longer an owner or admin.
+		must("UPDATE overline.organization_members SET role='owner' WHERE organization=$1 AND user_id=$2", alice, bob)
+		must("UPDATE overline.organization_members SET role='member' WHERE organization=$1 AND user_id=$1", alice)
+		preview(againToken, 400)
+		must("UPDATE overline.organization_members SET role='owner' WHERE organization=$1 AND user_id=$1", alice)
+		must("UPDATE overline.organization_members SET role='member' WHERE organization=$1 AND user_id=$2", alice, bob)
+		preview(againToken, 200)
+		listed := call(alice, "/app/api/organization", nil, 200)["invitations"].([]any)
+		states := map[string]int{}
+		for _, i := range listed {
+			states[i.(object)["state"].(string)]++
+		}
+		if states["accepted"] != 1 || states["revoked"] != 2 || states["pending"] != 1 {
+			t.Fatal("invitation history", states)
+		}
+		project = ""
+	})
+
 	var bobKey string
 	t.Run("keys belong to their issuer", func(t *testing.T) {
 		issue := func(user string) string {
@@ -226,7 +335,7 @@ func TestOrganizations(t *testing.T) {
 		for rows.Next() {
 			var slug, handle string
 			var members int
-			if err := rows.Scan(&slug, &handle, &members); err != nil || handle != alice || members != 2 {
+			if err := rows.Scan(&slug, &handle, &members); err != nil || handle != alice || members != 3 {
 				t.Fatal("overview row", handle, members, err)
 			}
 			seen++

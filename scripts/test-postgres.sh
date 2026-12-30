@@ -129,6 +129,8 @@ DO $$ BEGIN
     has_column_privilege('overline_runtime','overline.organization_members','user_id','UPDATE') OR
     NOT has_column_privilege('overline_runtime','overline.organization_members','role','UPDATE')
  THEN RAISE EXCEPTION 'pilot bootstrap changed organization permissions'; END IF;
+ IF has_table_privilege('overline_runtime','overline.organization_invitations','DELETE')
+ THEN RAISE EXCEPTION 'pilot bootstrap expanded invitation permissions'; END IF;
 END $$;
 ROLLBACK;
 SQL

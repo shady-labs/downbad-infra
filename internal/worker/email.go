@@ -339,6 +339,18 @@ func (w *Worker) emailCycle(ctx context.Context, now time.Time, cursor, limit in
 	var wg sync.WaitGroup
 	failures := make(chan error, limit)
 	var outcome error
+	invites, err := w.email.ClaimInvitations(ctx, w.pool, w.now(), limit)
+	if err != nil {
+		outcome = err
+	}
+	limit -= len(invites)
+	for _, j := range invites {
+		wg.Go(func() {
+			if err := j.Run(ctx, w.now); err != nil {
+				failures <- err
+			}
+		})
+	}
 	for i := range tenants {
 		if ctx.Err() != nil {
 			outcome = errors.Join(outcome, ctx.Err())
