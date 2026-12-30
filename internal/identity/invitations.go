@@ -57,6 +57,9 @@ func (h *handler) organization(w http.ResponseWriter, r *http.Request, path, slu
 		return fail(403, "Reload the workspace before changing the organization.")
 	}
 	if handle, ok := strings.CutPrefix(path, organizationPath+"/members/"); ok {
+		if handle, ok := strings.CutSuffix(handle, "/projects"); ok {
+			return h.memberProjects(w, r, handle, slug, user)
+		}
 		return h.member(w, r, handle, slug, user)
 	}
 	rest, ok := strings.CutPrefix(path, organizationPath+"/invitations")
@@ -66,7 +69,7 @@ func (h *handler) organization(w http.ResponseWriter, r *http.Request, path, slu
 	var id, action string
 	switch {
 	case rest == "" && r.Method == "POST":
-		action = "create"
+		action = "invite"
 	case r.Method == "DELETE" && uuid.Validate(strings.TrimPrefix(rest, "/")) == nil && strings.HasPrefix(rest, "/"):
 		id, action = rest[1:], "revoke"
 	case r.Method == "POST" && strings.HasSuffix(rest, "/resend") && strings.HasPrefix(rest, "/") && uuid.Validate(strings.TrimSuffix(rest[1:], "/resend")) == nil:
@@ -75,7 +78,7 @@ func (h *handler) organization(w http.ResponseWriter, r *http.Request, path, slu
 		return missing
 	}
 	var input invitationRequest
-	if action == "create" {
+	if action == "invite" {
 		data, err := requestBody(r, 4096)
 		if err != nil {
 			return err
@@ -96,7 +99,7 @@ func (h *handler) organization(w http.ResponseWriter, r *http.Request, path, slu
 		}
 		now := time.Now().UnixMilli()
 		switch action {
-		case "create":
+		case "invite":
 			status = 201
 			body, err = h.createInvitation(ctx, tx, org, user, input, now)
 		case "resend":
@@ -111,7 +114,15 @@ func (h *handler) organization(w http.ResponseWriter, r *http.Request, path, slu
 				err = missing
 			}
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		detail := ""
+		if action == "invite" {
+			id, _ = body["invitation"].(map[string]any)["id"].(string)
+			detail = input.Role
+		}
+		return recordOrganization(ctx, tx, org, user, action, id, detail, now)
 	})
 	if err != nil {
 		return err
@@ -182,7 +193,9 @@ const invitationFields = `id::text AS id,email,role,projects,created,sent,expire
 func organizationView(ctx context.Context, tx pgx.Tx, org, role, user string) (object, error) {
 	var body object
 	err := tx.QueryRow(ctx, `SELECT jsonb_build_object('slug',o.slug,'name',o.name,'role',$2::text,
- 'members',(SELECT jsonb_agg(jsonb_build_object('name',u.name,'handle',u.handle,'role',m.role,'joined',m.joined)
+ 'members',(SELECT jsonb_agg(jsonb_build_object('name',u.name,'handle',u.handle,'role',m.role,'joined',m.joined,
+   'projects',CASE WHEN $2 IN ('owner','admin') AND m.role='member' THEN coalesce((SELECT jsonb_agg(a.workspace ORDER BY a.workspace)
+     FROM overline.app_members a JOIN overline.workspaces w ON w.slug=a.workspace WHERE a.user_id=m.user_id AND w.organization=o.slug),'[]'::jsonb) END)
    ORDER BY array_position(ARRAY['owner','admin','member'],m.role),m.joined,u.handle)
    FROM overline.organization_members m JOIN overline.app_users u ON u.id=m.user_id WHERE m.organization=o.slug),
  'projects',coalesce((SELECT jsonb_agg(jsonb_build_object('slug',w.slug,'name',w.name) ORDER BY w.created,w.slug)
@@ -198,7 +211,11 @@ func organizationView(ctx context.Context, tx pgx.Tx, org, role, user string) (o
 		return nil, err
 	}
 	invitations, err := pgx.CollectRows(rows, pgx.RowToMap)
+	if err != nil {
+		return nil, err
+	}
 	body["invitations"] = invitations
+	body["audit"], err = organizationAudit(ctx, tx, org)
 	return body, err
 }
 
@@ -374,6 +391,9 @@ func (h *handler) acceptInvitation(ctx context.Context, token, key string, now i
 		}
 		if _, err = tx.Exec(ctx, `UPDATE overline.organization_invitations SET state='accepted',accepted_by=$2,decided=$3,link_hash=NULL,email_hash=NULL,
    delivery_state=CASE WHEN delivery_state='queued' THEN 'cancelled' ELSE delivery_state END,lease=NULL,lease_until=NULL WHERE id=$1`, id, user, now); err != nil {
+			return err
+		}
+		if err = recordOrganization(ctx, tx, org, user, "accept", id, role, now); err != nil {
 			return err
 		}
 		return tx.QueryRow(ctx, `SELECT jsonb_build_object('organization',jsonb_build_object('slug',o.slug,'name',o.name,'role',$3::text),

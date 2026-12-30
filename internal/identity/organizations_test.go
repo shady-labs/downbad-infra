@@ -147,6 +147,10 @@ func TestOrganizations(t *testing.T) {
 		if org["slug"] != alice || org["role"] != "owner" || len(slugs(s["organizations"])) != 1 || strings.Join(slugs(s["projects"]), ",") != alice+":"+alice {
 			t.Fatal("organization fields", s)
 		}
+		// Additive fields let a dashboard group projects and recognize its own row.
+		if s["user"].(object)["handle"] != alice || s["workspaces"].([]any)[0].(object)["organization"] != alice {
+			t.Fatal("handle or project organization missing", s)
+		}
 	})
 
 	t.Run("non-member is refused", func(t *testing.T) {
@@ -389,6 +393,82 @@ func TestOrganizations(t *testing.T) {
 		project = ""
 	})
 
+	t.Run("member projects and history", func(t *testing.T) {
+		path := "/app/api/organization/members/" + bob + "/projects"
+		extra := prefix + "-extra"
+		project = alice
+		send("PATCH", bob, path, object{"role": "member", "projects": []string{extra}}, 403)
+		send("PATCH", alice, "/app/api/organization/members/"+alice+"/projects", object{"role": "member", "projects": []string{extra}}, 409)
+		send("PATCH", alice, path, object{"role": "member", "projects": []string{bob}}, 400)
+		send("PATCH", alice, path, object{"role": "member", "projects": []string{}}, 400)
+		if r := send("PATCH", alice, path, object{"role": "member", "projects": []string{extra}}, 200); strings.Join(names(r["projects"]), ",") != extra {
+			t.Fatal("projects", r)
+		}
+		var kept, sessions int
+		if err := admin.QueryRow(ctx, `SELECT (SELECT string_agg(workspace,',') FROM overline.app_members m JOIN overline.workspaces w ON w.slug=m.workspace WHERE m.user_id=$1 AND w.organization=$2) IS NOT DISTINCT FROM $3,
+   (SELECT count(*) FROM overline.app_sessions WHERE user_id=$1 AND workspace=$2)`, bob, alice, extra).Scan(new(bool), &sessions); err != nil || sessions != 0 {
+			t.Fatal("removed project kept a session", sessions, err)
+		}
+		if err := admin.QueryRow(ctx, `SELECT count(*) FROM overline.app_members WHERE user_id=$1 AND workspace=$2`, bob, extra).Scan(&kept); err != nil || kept != 1 {
+			t.Fatal("chosen project missing", kept, err)
+		}
+		// Bob's session was in the project he lost, so it ended with his access.
+		call(bob, "/app/api/workspace", nil, 401)
+		send("PATCH", alice, path, object{"role": "member", "projects": []string{alice, extra}}, 200)
+		must("INSERT INTO overline.app_sessions(token_hash,user_id,workspace,expires) VALUES($1,$2,$3,$4)", digest(tokens[bob]), bob, alice, stamp+sessionLife.Milliseconds())
+
+		// A member sees teammates but not their project lists or the history.
+		view := call(bob, "/app/api/organization", nil, 200)
+		if view["audit"] != nil || view["invitations"] != nil {
+			t.Fatal("member saw owner detail", view)
+		}
+		for _, m := range view["members"].([]any) {
+			if m.(object)["projects"] != nil {
+				t.Fatal("member saw project lists", m)
+			}
+		}
+		view = call(alice, "/app/api/organization", nil, 200)
+		for _, m := range view["members"].([]any) {
+			if m.(object)["handle"] == bob && strings.Join(names(m.(object)["projects"]), ",") != strings.Join([]string{alice, extra}, ",") {
+				t.Fatal("owner did not see member projects", m)
+			}
+		}
+		seen := map[string]bool{}
+		for _, raw := range view["audit"].([]any) {
+			entry := raw.(object)
+			if actor, _ := entry["actor"].(object); actor == nil || actor["handle"] != alice && actor["handle"] != carol && actor["handle"] != bob {
+				t.Fatal("audit actor", entry)
+			}
+			target, _ := entry["target"].(object)
+			switch entry["action"] {
+			case "invite", "accept", "resend", "revoke":
+				if target == nil || target["email"] == nil {
+					t.Fatal("invitation without its address", entry)
+				}
+			case "remove":
+				if target == nil || target["handle"] != carol || entry["detail"] != "admin" {
+					t.Fatal("removal entry", entry)
+				}
+			}
+			if b, _ := json.Marshal(entry); strings.Contains(string(b), "invite=") {
+				t.Fatal("audit kept a link", entry)
+			}
+			seen[entry["action"].(string)] = true
+		}
+		for _, action := range []string{"invite", "accept", "revoke", "role", "remove", "projects"} {
+			if !seen[action] {
+				t.Fatal("audit missed", action, seen)
+			}
+		}
+		if _, err := pool.Exec(ctx, "DELETE FROM overline.organization_audit WHERE organization=$1", alice); err == nil {
+			t.Fatal("runtime role deleted history")
+		}
+		if _, err := pool.Exec(ctx, "UPDATE overline.organization_audit SET detail='' WHERE organization=$1", alice); err == nil {
+			t.Fatal("runtime role rewrote history")
+		}
+		project = ""
+	})
+
 	t.Run("leaving the organization removes project access", func(t *testing.T) {
 		project = alice
 		send("DELETE", bob, "/app/api/organization/members/"+bob, object{"role": "member"}, 204)
@@ -407,6 +487,16 @@ func TestOrganizations(t *testing.T) {
 		}
 		if access != 0 || keys != 0 || sessions != 0 || projects != 1 {
 			t.Fatal("leaving kept access or removed the project", access, keys, sessions, projects)
+		}
+		project = alice
+		var left bool
+		for _, raw := range call(alice, "/app/api/organization", nil, 200)["audit"].([]any) {
+			entry := raw.(object)
+			left = left || entry["action"] == "leave" && entry["actor"].(object)["handle"] == bob
+		}
+		project = ""
+		if !left {
+			t.Fatal("leaving was not recorded")
 		}
 		// Bob's own organizations are untouched.
 		var own int

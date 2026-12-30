@@ -134,6 +134,8 @@ DO $$ BEGIN
  IF has_table_privilege('overline_runtime','overline.organization_invitations','DELETE,UPDATE') OR
     has_column_privilege('overline_runtime','overline.organization_invitations','inviter','UPDATE')
  THEN RAISE EXCEPTION 'pilot bootstrap expanded invitation permissions'; END IF;
+ IF has_table_privilege('overline_runtime','overline.organization_audit','UPDATE,DELETE')
+ THEN RAISE EXCEPTION 'pilot bootstrap expanded organization audit permissions'; END IF;
 END $$;
 ROLLBACK;
 SQL
