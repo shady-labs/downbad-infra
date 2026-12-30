@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Describe hosted MCP in a versioned registry manifest. Test the first read-only monitor query against two isolated workspaces and reject a revoked key. Existing connections and binaries are unchanged.
+
 - Separate host reporting, backup passkey steps and GitHub deployment checks from routing. Remove a duplicate coverage lookup on existing GitHub routes. Share MCP tool validation and isolate CLI resource commands.
 
 - Use database time for accepted reports and their 90-second IP suggestions. Keep stale and future hints hidden.
