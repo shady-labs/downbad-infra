@@ -67,15 +67,17 @@ func parseKey(data []byte) (keyRequest, error) {
 const developerPath = "/app/api/developers"
 const keyFields = `id,name,client,scopes,created,expires,last_used AS "lastUsed",revoked,observation_asset_id AS "observationAssetId"`
 
-func collect(ctx context.Context, tx pgx.Tx, query string, slug string) ([]object, error) {
-	rows, err := tx.Query(ctx, query, slug)
+func collect(ctx context.Context, tx pgx.Tx, query string, args ...any) ([]object, error) {
+	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToMap)
 }
 
-func developerOverview(ctx context.Context, tx pgx.Tx, slug string) (object, error) {
+// Keys belong to the person who issued them. Teammates in the same project
+// neither see nor revoke each other's keys; deployments stay project-wide.
+func developerOverview(ctx context.Context, tx pgx.Tx, slug, user string) (object, error) {
 	// Only completed MCP tool calls count. A key read or tools/list handshake
 	// cannot establish tool use. Bound the overview to the indexed workspace
 	// history window rather than scanning a month of events per credential.
@@ -89,15 +91,15 @@ func developerOverview(ctx context.Context, tx pgx.Tx, slug string) (object, err
     ORDER BY key_id,created DESC,id DESC
   )
   SELECT k.*,l.tool AS "lastTool",l.created AS "lastToolAt"
-    FROM (SELECT `+keyFields+` FROM overline.developer_keys WHERE workspace=$1) k
+    FROM (SELECT `+keyFields+` FROM overline.developer_keys WHERE workspace=$1 AND issuer=$2) k
     LEFT JOIN latest l ON l.key_id=k.id
-    ORDER BY (k.revoked IS NULL AND k.expires > (extract(epoch from now())*1000)::bigint) DESC,k.created DESC,k.id LIMIT 100`, slug)
+    ORDER BY (k.revoked IS NULL AND k.expires > (extract(epoch from now())*1000)::bigint) DESC,k.created DESC,k.id LIMIT 100`, slug, user)
 	if err != nil {
 		return nil, err
 	}
 	audit, err := collect(ctx, tx, `SELECT a.key_id AS "keyId",k.name,a.action,a.created FROM overline.developer_audit a
-  JOIN overline.developer_keys k ON k.workspace=a.workspace AND k.id=a.key_id
-  WHERE a.workspace=$1 ORDER BY a.created DESC,a.id LIMIT 100`, slug)
+  JOIN overline.developer_keys k ON k.workspace=a.workspace AND k.id=a.key_id AND k.issuer=$2
+  WHERE a.workspace=$1 ORDER BY a.created DESC,a.id LIMIT 100`, slug, user)
 	if err != nil {
 		return nil, err
 	}
@@ -151,11 +153,11 @@ func (h *handler) developers(w http.ResponseWriter, r *http.Request, path, slug,
 		now := time.Now().UnixMilli()
 		if r.Method == "GET" {
 			var err error
-			body, err = developerOverview(ctx, tx, slug)
+			body, err = developerOverview(ctx, tx, slug, user)
 			return err
 		}
 		if r.Method == "DELETE" {
-			tag, err := tx.Exec(ctx, "UPDATE overline.developer_keys SET revoked=$3 WHERE workspace=$1 AND id=$2 AND revoked IS NULL", slug, id, now)
+			tag, err := tx.Exec(ctx, "UPDATE overline.developer_keys SET revoked=$3 WHERE workspace=$1 AND id=$2 AND issuer=$4 AND revoked IS NULL", slug, id, now, user)
 			if err != nil {
 				return err
 			}

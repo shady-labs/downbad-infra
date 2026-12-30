@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep shared projects safe for several people. Each person sees and revokes only their own API keys. Leaving an organization removes that person's access, keys and grants in its projects without touching monitors or history. The admin overview lists each project once.
+
 - Model organizations with owner, admin and member roles. Each existing workspace becomes the project of a personal organization owned by its current user. The session also reports the organization, role and accessible projects. Existing fields, slugs, cookies, keys and agent enrollments are unchanged.
 
 - Describe hosted MCP in a versioned registry manifest. Test the first read-only monitor query against two isolated workspaces and reject a revoked key. Existing connections and binaries are unchanged.
