@@ -40,6 +40,15 @@ var metricRanges = map[string][3]int{
 }
 
 func ServerHistory(ctx context.Context, pool *pgxpool.Pool, workspace, id, span string) (json.RawMessage, error) {
+	return serverHistory(ctx, pool, workspace, id, span, time.Now().UnixMilli())
+}
+
+// rowQuerier is satisfied by both a pool and a transaction.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func serverHistory(ctx context.Context, q rowQuerier, workspace, id, span string, now int64) (json.RawMessage, error) {
 	cfg, ok := metricRanges[span]
 	if !ok {
 		return nil, pgx.ErrNoRows
@@ -47,10 +56,9 @@ func ServerHistory(ctx context.Context, pool *pgxpool.Pool, workspace, id, span 
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	width := int64(cfg[1]) * 1000
-	now := time.Now().UnixMilli()
 	end := (now/width + 1) * width
 	var raw json.RawMessage
-	err := pool.QueryRow(ctx, `SELECT json_build_object('until',$4::bigint,'width',$5::bigint,'slots',$6::int,'items',coalesce((
+	err := q.QueryRow(ctx, `SELECT json_build_object('until',$4::bigint,'width',$5::bigint,'slots',$6::int,'items',coalesce((
  SELECT json_agg(t ORDER BY t.time) FROM (
  SELECT bucket/$5::bigint*$5::bigint AS time,sum(samples) AS count,
  ARRAY[sum(cpu),sum(memory),sum(disk),sum(rx),sum(tx)] AS sums,

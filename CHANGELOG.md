@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Publish a read-only system stats widget for one server and embed it with an `<iframe>` ([#210](https://github.com/shady-labs/downbad-infra/issues/210)). Dashboard routes under `/app/api/widgets` create, list, edit (with a stale-version 409), disable and delete up to 20 widgets per workspace. `GET /widget/{id}/data` serves only the chosen metrics under an unguessable public ID, blanks readings past the stale cutoff, caches for at most 30 seconds and returns 404 for disabled, deleted, unknown and removed-server widgets. Migration 047 adds one table; bearer keys, MCP, OpenAPI and public status snapshots are unchanged.
+
 - Public HTTP monitors now record private TLS, header and DNS observations during scheduled checks. Eligible .com and .net domains share a limited expiry lookup. Members can disable collection per monitor. Security warnings leave uptime and incident state unchanged.
 
 - Connect the OpenAI plugin to one project through read-only OAuth with browser consent, short-lived tokens, refresh rotation and revocation. Migration 043 preserves existing keys.

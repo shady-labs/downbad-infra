@@ -308,6 +308,9 @@ func developerLifecycle(t *testing.T, buildCLI func() (string, error), configure
 		checkRegistry(f, owner, other, first, monitorID)
 	})
 	checkDashboardLinks(t, request, exec, owner, other, first, second, legacy, key, monitorID, visit)
+	fixture.run("widgets", func(f developerFixture) {
+		checkWidgets(f, owner, other, first, second, legacy, key, visit)
+	})
 	fixture.run("email_alerts", func(f developerFixture) {
 		checkEmailAlerts(f.t, f.request, f.exec, owner, other, first, second, legacy, key, monitorID, visit, foreign, s.Pool())
 	})

@@ -24,6 +24,7 @@ import (
 	"github.com/shady-labs/cockblock-api/internal/mcp"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 	"github.com/shady-labs/cockblock-api/internal/publicapi"
+	"github.com/shady-labs/cockblock-api/internal/widgets"
 	"github.com/shady-labs/cockblock-api/internal/worker"
 )
 
@@ -77,6 +78,15 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 				return
 			}
 			features.ServeDashboardLinks(w, r, pool, slug)
+			return
+		}
+		// Widgets are dashboard-only. Never map them onto the bearer API or MCP.
+		if suffix == "widgets" || strings.HasPrefix(suffix, "widgets/") {
+			if len(r.Header.Values("Authorization")) != 0 {
+				failure(w, http.StatusForbidden, "Use a dashboard session.")
+				return
+			}
+			widgets.Serve(w, r, pool, slug, suffix)
 			return
 		}
 		req := r.Clone(r.Context())

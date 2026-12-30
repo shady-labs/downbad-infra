@@ -10,6 +10,10 @@ The [agent](https://github.com/shady-labs/downbad-agent/tree/master/testdata) ow
 
 Keep external website measurements limited to typed facts from an asset-bound reporter. Keep raw content local. Only a signed-in member of the selected workspace may approve a [baseline](../docs/security-baselines.md) or opt a webhook into [security delivery](../docs/security-notifications.md). Never add these writes to MCP or treat a missing measurement as recovery. Exercise the full journey in TestDeveloperLifecycle, delivery revocation and retries on disposable TLS PostgreSQL. Rehearse the prior API against the migrated database.
 
+## System stats widgets
+
+The [widget contract](../README.md#embeddable-system-stats-widgets) is shared with the web builder and embed page. Keep the field names, the 26-character `[a-z2-7]` public ID and the 404 cases unchanged. Never derive the public ID from a server, add host, address, workspace or agent fields to `/widget/{id}/data`, or expose widgets through bearer keys, MCP, OpenAPI or status snapshots. Readings past the stale cutoff are `null`, and caching never outlasts it. Test isolation, the cap, stale edits and removed servers on disposable TLS PostgreSQL.
+
 ## GitHub service imports
 
 Test public enrollment with an ordinary member, a nonmember and two separate workspaces. A public installation never grants pninefive account or workspace access. Exercise generated routes with both Vercel system variables and GitHub deployment records absent. Preserve earlier approved template bytes, reject temporary targets and verify the first scheduled reading separately.

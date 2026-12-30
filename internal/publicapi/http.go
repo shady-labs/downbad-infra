@@ -25,6 +25,7 @@ type Store interface {
 	PublicStatus(ctx context.Context, slug string, now int64, compact bool) (Snapshot, error)
 	ReceiveHeartbeat(ctx context.Context, key string, now int64) (bool, error)
 	PublicBadge(ctx context.Context, slug, id string, now int64) (Badge, error)
+	PublicWidget(ctx context.Context, id string, now int64) (Widget, error)
 }
 
 type Snapshot struct {
@@ -104,6 +105,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			writeBadge(w, badge, now)
+			return
+		}
+		if match := widgetPath.FindStringSubmatch(path); match != nil {
+			h.widget(w, r, match[1])
 			return
 		}
 		if match := statusPath.FindStringSubmatch(path); match != nil {
