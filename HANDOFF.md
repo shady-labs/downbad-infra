@@ -2,6 +2,12 @@
 
 ## Current priorities and pending decisions
 
+**31 Dec 2026 UTC** · [Embeddable system stats widget #210](https://github.com/shady-labs/downbad-infra/issues/210), API half. The web builder and `/widget/<id>` embed page are shady-labs/downbad-interface#202, built against the same wire contract and released after this API is deployed. First target: a laptop's stats on the owner's portfolio.
+
+- Scope: dashboard routes `GET, POST /app/api/widgets` and `PATCH, DELETE /app/api/widgets/{id}`, the public `GET /widget/{id}/data`, and migration 047 (one new table, `overline.server_widgets`, with runtime grants). Additive only: no existing table, route, bearer scope, MCP tool or agent changes. See the [README section](README.md#embeddable-system-stats-widgets).
+- Checks: unit tests for the public route (metric filter, stale cutoff, cache header, malformed IDs never reach storage) and validation ran locally. TestServerWidgets and TestDeveloperLifecycle/*/widgets need disposable TLS PostgreSQL and run in CI; Docker was not available locally.
+- Not merged or deployed; merging is not yet authorized. On release the guarded production build applies migration 047 automatically. Release owner: verify the migration log, API and worker health beyond 90 seconds and an anonymous `/widget/{id}/data` read, then release the web PR. Rollback: revert; the table stays unused.
+
 **30 Dec 2026 UTC** · [Automatic website observations #184](https://github.com/shady-labs/downbad-infra/issues/184) and [first report guidance](https://github.com/shady-labs/downbad-skills/issues/5). API and worker only. Frontend reporting remains separate. [Contract and rollout](docs/website-monitoring.md) cover migration 044 (monitor lifecycle), 045 (registry budget) and 046 (inactive delivery guard). Use only the approved .com/.net pilot. Keep content opt-in.
 
 - Local TLS, registrar, DNS and worker fixtures cover a green 200 through certificate warning, duplicate, gap and renewal. Independent review prompted fixes for baseline approval, stale results, unsafe names and retired notifications.

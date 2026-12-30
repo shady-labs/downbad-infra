@@ -293,6 +293,16 @@ Each command prints a workspace key once. Store it privately and send it as a be
 
 Alternatively, run **docker compose up --build** with a database reachable from the container. Compose runs the API and worker in a single unprivileged container on 127.0.0.1:4388. Only use a dedicated database without Cron. The web client runs separately.
 
+## Embeddable system stats widgets
+
+A workspace can publish read-only CPU, memory, disk and network readings for one server and embed them on any website with an `<iframe>` ([#210](https://github.com/shady-labs/downbad-infra/issues/210)). Widgets never carry an API key. Each widget has its own random public ID: 26 characters of lowercase base32 (128 bits), never derived from the server ID. The web builder and the embed page live in the web repository and ship after this API.
+
+Manage widgets from the signed-in dashboard with the same session, workspace assertion and admin-visit rules as `GET /app/api/servers/{id}/uptime-hint`. Requests carrying `Authorization` get 403, and the bearer API, MCP and OpenAPI have no widget routes. A widget has a name (1–40 characters), 1–4 unique metrics from `cpu`, `memory`, `disk` and `network`, a range of `1h`, `24h` or `7d`, `anySite`, up to 10 `origins` and `enabled`. Each origin is exactly `https://host[:port]` in lowercase with no path, or `http://localhost:<port>` or `http://127.0.0.1:<port>` for testing. Origins apply only when `anySite` is false and feed the embed page's `frame-ancestors`. A workspace may keep 20 widgets. An edit replaces every editable field, keeps the server and must send the `version` it displayed, otherwise it gets 409.
+
+`GET /widget/{id}/data` needs no credentials and sets no cookies. It returns the name, range, metrics, `anySite`, `origins`, the latest accepted report as `current`, and `history` from the same buckets as the dashboard history, with each value the bucket average in the dashboard's units. Readings the owner did not choose are `null`; `network` controls both `rx` and `tx`. `current` is `null` once the report is older than the 90-second stale cutoff, and `Cache-Control: public, max-age=30` never outlasts that cutoff. The response never includes the hostname, addresses, server ID, workspace or agent details. Unknown, malformed, disabled, deleted, removed-server and other-workspace IDs return the same 404. Malformed IDs are rejected before any database read.
+
+Migration 047 adds `overline.server_widgets` with runtime grants and changes no existing table. Removing a server or workspace removes its widgets. No agent upgrade is needed.
+
 ## Repository structure
 
 | Changing | Start here | Focused check |
@@ -302,6 +312,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 | GitHub setup PRs | [Resume and persist](internal/githubimport/progress.go) and [review and deployment checks](internal/githubimport/rollout.go) | TestResumeReviewedTemplates and TestGitHubImport |
 | Assistant tools | [MCP tool definitions](internal/mcp/tools.go) and [request handling](internal/mcp/server.go) | TestCallAudit |
 | CLI resource commands | [Resource arguments and requests](cmd/downbad/resources.go) | TestCommands |
+| Embeddable server widgets | [Dashboard routes](internal/widgets/http.go), [storage](internal/postgres/widgets.go) and [public data](internal/publicapi/widget.go) | TestWidget, TestServerWidgets and TestDeveloperLifecycle/local/widgets |
 
 `internal/features/endpoint` parses reviewed uptime targets. `internal/features/deployment` verifies provider events. Workspace decisions, transactions and creation defaults stay in `internal/features`.
 
@@ -323,7 +334,8 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 │   ├── agents/              Enrollment, telemetry and update policy
 │   ├── features/            Monitoring, security, incidents, status and webhook operations
 │   ├── monitorapi/          Workspace-scoped monitor reads
-│   ├── publicapi/           Health, public snapshots and heartbeat ingestion
+│   ├── publicapi/           Health, public snapshots, badges, widget data and heartbeat ingestion
+│   ├── widgets/             Dashboard management of embeddable server widgets
 │   ├── postgres/            Verified TLS pool and data access
 │   ├── network/             Destination rules and probe transport
 │   ├── emaildelivery/       Brevo messages, quotas, delivery claims and retry policy
@@ -342,6 +354,8 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 | Method and route | Behavior |
 | --- | --- |
 | `GET, POST /app/api/links` | List, link or unlink records, or create or reuse a check on a reporting host in the dashboard |
+| `GET, POST /app/api/widgets` | List the workspace's system stats widgets as `{ "items": [...] }`, or create one for a server in this workspace (201). Dashboard session only; at most 20 per workspace |
+| `PATCH, DELETE /app/api/widgets/{id}` | Replace a widget's name, metrics, range, sites and enabled state with the displayed `version` (409 when stale), or delete it (204) |
 | `GET /v1/radar` | Public read-only feed for the curated pilot monitors |
 | `GET, POST /v1/servers` | List private server histories or register a server with a name. Creation returns a reporting token once, or a single-use 15-minute code with `"install": true`. |
 | `GET /install.sh` | Download the Linux Docker installer with embedded agent build inputs |
@@ -366,6 +380,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 | `PATCH, DELETE /v1/status-page/components/{id}` | Edit or remove a manual component |
 | `GET /status/{slug}` and `GET /status/{slug}/data` | Read the published snapshot with daily samples or the compact JSON feed |
 | `GET /status/{slug}/badge/{componentId}.svg` | Embed an accessible SVG badge for one published monitor or manual component. Shows `unknown` once readings are missing or stale; hidden, removed and cross-workspace components return 404 |
+| `GET /widget/{id}/data` | Public JSON for one enabled system stats widget: only the chosen metrics, the latest fresh reading and range history, with no host-identifying fields. Cached for up to 30 seconds and never past the stale cutoff; unknown, malformed, disabled, deleted and removed-server IDs return 404 |
 
 To post a manual incident for the public page, send `title`, `impact`, `state`, `message`, and `published: true`. Optionally send `componentId` for a manual component or `monitorId` for a published monitor. The page must also be enabled for visitors to see it.
 

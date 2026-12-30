@@ -28,7 +28,7 @@ func visitOperation(method, path string) string {
 			return method + " /email-alerts/recipients"
 		}
 		return method + " /email-alerts"
-	case "deployments", "monitors", "status-page", "incidents", "webhooks", "deliveries", "servers", "infrastructure", "links":
+	case "deployments", "monitors", "status-page", "incidents", "webhooks", "deliveries", "servers", "infrastructure", "links", "widgets":
 		return method + " /" + resource
 	default:
 		return method + " /other"
