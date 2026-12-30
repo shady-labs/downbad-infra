@@ -12,6 +12,11 @@
 - The disposable hosted OAuth flow, token races, previous API compatibility and full release rehearsal passed. Check CI on the PR. Verify migration preflight, master SHA and sustained worker health.
 - The release owner checks discovery, the exact callback and domain challenge, then completes the dashboard trial using a disposable project. Approved policy URLs, reviewer access and a walkthrough are outstanding. Keep #14 open.
 
+**30 Dec 2026 UTC** · Planned Sprint 5.5 [Linux and Docker detection](https://github.com/shady-labs/downbad-agent/issues/17). Coordinate the [private dashboard](https://github.com/shady-labs/downbad-interface/issues/54) against the [shared roadmap](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md). Website checks [#184](https://github.com/shady-labs/downbad-infra/issues/184) and [skills #5](https://github.com/shady-labs/downbad-skills/issues/5) proceed separately.
+
+- API owners start with [consent, retention and purge](https://github.com/shady-labs/downbad-infra/issues/198), then [event history](https://github.com/shady-labs/downbad-infra/issues/40), [one private investigation](https://github.com/shady-labs/downbad-infra/issues/199) and [a separately enabled webhook](https://github.com/shady-labs/downbad-infra/issues/200). Preserve gaps and source times. Silence cannot prove recovery.
+- Planning only. Synthetic tests, independent review and release approval under [#201](https://github.com/shady-labs/downbad-infra/issues/201) are pending before any pilot. [AWS context](https://github.com/shady-labs/downbad-infra/issues/202) is optional in Sprint 6.
+
 **30 Dec 2026 UTC** · Organizations follow-up for [#173](https://github.com/shady-labs/downbad-interface/issues/173): parts 1–4 of #190 are merged and deployed (Vercel reported each merge commit deployed; health online after 90 s; the deployed SHA was read from GitHub's Vercel status because the Vercel CLI was not available). This change lets owners and admins edit a member's project list after acceptance and adds organization history (migration 042, read and append only). The session adds `user.handle` and `workspaces[].organization` for the web switcher and Members screen in shady-labs/downbad-interface#174.
 
 - Checks: vet, full race suite on disposable TLS PostgreSQL, and the previous release's suites against the migrated schema.
