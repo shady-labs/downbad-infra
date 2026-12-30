@@ -1,5 +1,7 @@
 # pninefive API
 
+**Connect an assistant** · Verify `xyz.pninefive/mcp` and `https://pninefive.xyz/mcp` in the [registry manifest](server.json). Follow the [first query and privacy guide](docs/mcp-registry.md) for read-only access to one workspace. [Distribution status](https://github.com/shady-labs/downbad-skills/issues/14) tracks directory availability.
+
 **Alerts** · [Edit a dashboard rule](docs/reliability.md#editing-alerts) without changing its delivery switch. Server emails identify the problem and include fresh measurements when available. CLI help points to Integrations → Connections for revoking access. `downbad logout` clears only the local copy.
 
 **Public monitoring** · Radar lists the probe region. Detailed public status includes the monitor start date, and the pilot’s GitHub Homepage check is marked external. Private targets remain hidden.

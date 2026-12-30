@@ -2,6 +2,14 @@
 
 ## Current priorities and pending decisions
 
+**30 Dec 2026 UTC** · [AI discovery #14](https://github.com/shady-labs/downbad-skills/issues/14) covers [registry metadata and the connection test](docs/mcp-registry.md). The release owner verified domain control for `xyz.pninefive/mcp`. The API and skills PRs are independent of Muktanshu’s frontend work.
+
+- The official validator and a disposable TLS query passed. Confirm full CI, master deployment and worker health before publishing 1.0.0. Check the public entry, search and first query. Record each result on #14, including any pending external review.
+- No runtime, database, scope, agent or CLI change. The existing wire identifier stays `down-bad`. To withdraw faulty metadata follow the [registry rollback procedure](docs/mcp-registry.md#publication-and-rollback) and revert the manifest through a PR.
+
+### Previous work
+
+
 **29 Dec 2026 UTC** · [Maintainability #157](https://github.com/shady-labs/downbad-interface/issues/157) covers this API change. Muktanshu owns the interface. Check the [live board](https://github.com/orgs/shady-labs/projects/1/views/2) and [open PRs](https://github.com/shady-labs/downbad-infra/pulls) for ownership and blockers. Follow [team updates](AGENTS.md#team-updates) for a current briefing.
 
 - [First pass](https://github.com/shady-labs/downbad-infra/pull/187) isolated parsing, deployment events and disposable database tests. This pass changes [production handlers](README.md#repository-structure). The agent report still locks the server row and uses database time. Passkey challenges stay bound to the original session, user and relying party.

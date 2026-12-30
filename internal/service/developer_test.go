@@ -300,6 +300,9 @@ func developerLifecycle(t *testing.T, buildCLI func() (string, error), configure
 	for _, slug := range []string{owner, other} {
 		exec("INSERT INTO overline.monitors(workspace,id,name,kind,target,period,timeout,slow,threshold,published,created,due) VALUES($1,$2,$1,'http','https://example.invalid',120,8,500,2,false,0,123456)", slug, monitorID)
 	}
+	fixture.run("registry", func(f developerFixture) {
+		checkRegistry(f, owner, other, first, monitorID)
+	})
 	checkDashboardLinks(t, request, exec, owner, other, first, second, legacy, key, monitorID, visit)
 	fixture.run("email_alerts", func(f developerFixture) {
 		checkEmailAlerts(f.t, f.request, f.exec, owner, other, first, second, legacy, key, monitorID, visit, foreign, s.Pool())
