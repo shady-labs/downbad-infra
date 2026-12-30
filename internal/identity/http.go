@@ -166,6 +166,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/app/api/email-verification":
 		err = h.confirmEmail(w, r)
+	case path == invitationPath:
+		err = h.invitation(w, r, token)
 	case strings.HasPrefix(path, "/app/api/") || path == "/app/api":
 		var workspace object
 		workspace, err = h.workspace(ctx, token)
@@ -203,6 +205,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			if path == "/app/api/links" && r.Method == http.MethodPost && len(r.Header.Values("X-Downbad-Workspace")) != 1 {
 				err = fail(403, "Reload the workspace before updating links.")
+				break
+			}
+			if path == organizationPath || strings.HasPrefix(path, organizationPath+"/") {
+				err = h.organization(w, r, path, workspace["slug"].(string), workspace["userId"].(string))
 				break
 			}
 			if path == developerPath || strings.HasPrefix(path, developerPath+"/") {

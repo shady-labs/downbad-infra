@@ -53,6 +53,14 @@ type delivery struct {
 	created                              int64
 	attempts                             int
 	data                                 Payload
+	invite                               invitation
+}
+
+// Set only for an organization invitation. The organization slug keys the
+// emailed proof; names are display text and pass through label().
+type invitation struct {
+	organization, inviter, role string
+	expires                     int64
 }
 
 type Sender struct {
@@ -92,6 +100,14 @@ func (s *Sender) verificationToken(workspace, id string) string {
 func (s *Sender) stopToken(workspace, recipient string) string {
 	mac := hmac.New(sha256.New, []byte(s.key))
 	fmt.Fprintf(mac, "downbad-email-stop-v1\x00%s\x00%s", workspace, recipient)
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// The emailed invitation proof for one delivery. A resend uses a new delivery
+// ID, so earlier emails stop working.
+func (s *Sender) inviteToken(organization, delivery string) string {
+	mac := hmac.New(sha256.New, []byte(s.key))
+	fmt.Fprintf(mac, "downbad-invite-v1\x00%s\x00%s", organization, delivery)
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
@@ -160,6 +176,21 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 		c.Note = "If you didn’t expect this request, ignore this email. Verifying your address doesn’t grant workspace access."
 		c.CTA = "Review request"
 		c.Link = s.origin + "/app#verify-email=" + s.verificationToken(workspace, d.id)
+	case "invite":
+		inviter := label(d.invite.inviter)
+		if inviter == "" {
+			inviter = "A teammate"
+		}
+		role := "a member"
+		if d.invite.role == "admin" {
+			role = "an admin"
+		}
+		c.Title = "Join " + c.Workspace + " on pninefive"
+		c.Body = inviter + " invited you to the " + c.Workspace + " organization as " + role + "."
+		c.Expiry = time.UnixMilli(d.invite.expires).UTC().Format("15:04 UTC on 02 Jan 2006")
+		c.Note = "The link works once. Accepting needs a pninefive account with a passkey, and nothing is shared with you until you accept. If you didn’t expect this, ignore this email."
+		c.CTA = "Review invitation"
+		c.Link = s.origin + "/app#invite=" + s.inviteToken(d.invite.organization, d.id)
 	case "test":
 		c.Title = "Test notification"
 		c.Body = "This is a test from the " + c.Workspace + " workspace. No incident was opened."
@@ -228,7 +259,7 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 	default:
 		return content{}, fmt.Errorf("invalid email event")
 	}
-	if d.event != "verify" {
+	if d.event != "verify" && d.event != "invite" {
 		c.CTA += " · sign-in required"
 		c.Details = append(c.Details, d.data.Measurements...)
 	}
