@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Queue a private review email when a platform admin confirms a Delhi scope offer or emails the current pending offer. Keep approval device-bound and customer dispatch closed.
+- Link to recovery instructions for the paired probe’s operating system in Delhi offer emails.
 
 - Separate tentative community probe pairings from verified review capacity. Add expiring invited-account trials and audited decline notices. Preserve the first-party workload and closed public intake default.
 

@@ -14,6 +14,18 @@ import (
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 )
 
+func TestCommunityReviewEmail(t *testing.T) {
+	message, err := fixture(t).render("New Delhi pilot", delivery{event: communityReview})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if message.Link != "https://pninefive.xyz/delhi/pilot" ||
+		!strings.Contains(message.plainText(), "choose the paired machine’s operating system") ||
+		strings.Contains(message.plainText(), "PowerShell") {
+		t.Fatal("review email must direct hosts to recovery instructions for their paired machine")
+	}
+}
+
 func TestCommunityReviewDelivery(t *testing.T) {
 	dsn := os.Getenv("OVERLINE_GO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -74,7 +86,7 @@ func TestCommunityReviewDelivery(t *testing.T) {
 		err := json.NewDecoder(r.Body).Decode(&message)
 		if err != nil || len(message.To) != 1 || message.To[0].Email != "host@example.invalid" ||
 			!strings.Contains(message.TextContent, "https://pninefive.xyz/delhi/pilot") ||
-			!strings.Contains(message.TextContent, "review-customer-scope") ||
+			!strings.Contains(message.TextContent, "choose the paired machine’s operating system") ||
 			strings.Contains(message.TextContent, "example.com/health") ||
 			strings.Contains(message.TextContent, "#review=") || strings.Contains(message.TextContent, "fixture-device") {
 			t.Fatal("review email must contain instructions and a credential-free pilot link only")
