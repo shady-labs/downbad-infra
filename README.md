@@ -18,6 +18,8 @@
 
 **Managed monitor regions** · [Configure Auto, pin a primary or compare selected locations](docs/http-locations.md). Primary checks own alerts. Secondary history stays scoped to the observed source.
 
+**Community probes** · [Volunteer onboarding and review](docs/community-contributors.md) pairs one signed device per account for first-party health diagnostics. Applications start closed. God Mode can review, approve and revoke contributions.
+
 **Delhi customer beta** · [Opt-in setup and operator runbook](docs/delhi-customer-beta.md). Dispatch starts closed. The existing pilot keeps its first-party health check.
 
 **Regional packaging** · Run `sh scripts/package-probe.sh bom1` or `sh scripts/package-probe.sh sin1` from the repository root. Each build prints its own directory under `TMPDIR` (default `/tmp`). Deploy only that directory to the matching [regional project](docs/http-locations.md).

@@ -111,6 +111,8 @@ SQL
 DO $$ BEGIN
  IF has_table_privilege('overline_runtime','overline.community_gate','INSERT,DELETE') OR has_table_privilege('overline_runtime','overline.community_jobs','DELETE')
  THEN RAISE EXCEPTION 'pilot bootstrap expanded community permissions'; END IF;
+ IF has_table_privilege('overline_runtime','overline.community_contributor_gate','INSERT,DELETE')
+ THEN RAISE EXCEPTION 'pilot bootstrap expanded contributor budget permissions'; END IF;
  IF has_table_privilege('overline_runtime','overline.website_observations','UPDATE,DELETE') OR
     has_table_privilege('overline_runtime','overline.security_baselines','UPDATE,DELETE') OR
     has_table_privilege('overline_runtime','overline.security_notification_routes','UPDATE') OR

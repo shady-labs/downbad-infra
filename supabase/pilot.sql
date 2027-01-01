@@ -39,6 +39,9 @@ BEGIN
     REVOKE INSERT, DELETE ON overline.community_gate FROM overline_runtime;
     REVOKE DELETE ON overline.community_jobs FROM overline_runtime;
   END IF;
+  IF to_regclass('overline.community_contributor_gate') IS NOT NULL THEN
+    REVOKE INSERT, DELETE ON overline.community_contributor_gate FROM overline_runtime;
+  END IF;
   IF to_regclass('overline.website_observations') IS NOT NULL THEN
     REVOKE UPDATE,DELETE ON overline.website_observations FROM overline_runtime;
   END IF;
