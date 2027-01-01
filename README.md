@@ -84,9 +84,19 @@ The last owner can't leave, be removed or be demoted: that returns 409, and the 
 ### Member projects and organization history
 
 - `PATCH /app/api/organization/members/{handle}/projects` with `{"role": "member", "projects": ["api", "web"]}`. Owners and admins replace a member's list with 1–20 projects in this organization; owners and admins already open every project, so only members have a list. A project taken away ends the person's sessions, device requests and GitHub connections there and revokes their keys and assistant grants; its monitors and history stay. A changed role returns 409.
-- `GET /app/api/organization` shows owners and admins each member's `projects` and an `audit` list: the last 100 changes in 90 days, each with `action` (`invite`, `resend`, `revoke`, `accept`, `remove`, `leave`, `role`, `projects`), the actor's current name and handle, the target person or invitation address, a short `detail` (a role, `admin → owner`, or project slugs) and `created`. Members see neither.
+- `GET /app/api/organization` shows owners and admins each member's `projects` and an `audit` list: the last 100 changes in 90 days, each with `action` (`invite`, `resend`, `revoke`, `accept`, `remove`, `leave`, `role`, `projects`, `project`, `rename`), the actor's current name and handle, the target person or invitation address, a short `detail` (a role, `admin → owner`, or project slugs) and `created`. Members see neither.
 - Migration 042 stores the history in `organization_audit` in the same transaction as each change. Actor and target are user or invitation IDs, so a removed account keeps its entries with no name. Links, codes and digests are never recorded. The runtime role may only read and append; rows stay until an approved retention policy removes them.
 - The session's `user` adds `handle`, and each `workspaces` entry adds its `organization`, so a dashboard can group projects and recognize its own member row. Existing fields are unchanged.
+
+### Projects and new organizations
+
+The dashboard calls an organization a **workspace** and a workspace row a **project**; the API keeps its names.
+
+- `POST /app/api/organization/projects` with `{"name": "Billing"}` (1–60 characters). Owners and admins add a project to the current organization, up to 10. Every owner and admin opens it at once; members get it only when someone adds it to their list. It keeps the plan and limits of the project it was created from. Returns 201 with `slug` and `name`.
+- `PATCH /app/api/organization/projects/{slug}` with `{"name": …}`. Owners and admins rename a project in this organization.
+- `PATCH /app/api/organization` with `{"name": …}`. Owners rename the organization.
+- `POST /app/api/organizations` with `{"name": …}` creates an organization with a first project named `Default`, owned by the caller, on the self-serve plan. A person may own 5 organizations; joining others by invitation has no limit. Returns 201 with `organization` and `project`; the dashboard then selects the project with `/app/auth/workspace/select`.
+- Each needs the dashboard session and the `X-Downbad-Workspace` assertion; bearer tokens are refused. Migration 054 lets history record `project` (`created Billing`, `renamed Billing to Payments`) and `rename` (`Old → New`) entries; their target is a slug, not a person.
 
 ## Admin reports
 

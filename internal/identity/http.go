@@ -221,6 +221,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = fail(403, "Reload the workspace before updating links.")
 				break
 			}
+			if path == organizationsPath {
+				if err = sessionWrite(r, workspace["slug"].(string)); err == nil {
+					err = h.createOrganization(w, r, workspace["userId"].(string))
+				}
+				break
+			}
 			if path == organizationPath || strings.HasPrefix(path, organizationPath+"/") {
 				err = h.organization(w, r, path, workspace["slug"].(string), workspace["userId"].(string))
 				break

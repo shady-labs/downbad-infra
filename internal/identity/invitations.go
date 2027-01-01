@@ -56,6 +56,9 @@ func (h *handler) organization(w http.ResponseWriter, r *http.Request, path, slu
 	if expected := r.Header.Values("X-Downbad-Workspace"); len(expected) != 1 || expected[0] != slug {
 		return fail(403, "Reload the workspace before changing the organization.")
 	}
+	if path == organizationPath || path == organizationPath+"/projects" || strings.HasPrefix(path, organizationPath+"/projects/") {
+		return h.organizationProjects(w, r, path, slug, user)
+	}
 	if handle, ok := strings.CutPrefix(path, organizationPath+"/members/"); ok {
 		if handle, ok := strings.CutSuffix(handle, "/projects"); ok {
 			return h.memberProjects(w, r, handle, slug, user)
