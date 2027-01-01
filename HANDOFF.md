@@ -2,6 +2,8 @@
 
 ## Current priorities and pending decisions
 
+**1 Jan 2027 UTC** · Delhi review email opens the pilot controls for recovery instructions matching the paired host’s operating system. The saved consent, pairing and dispatch gate are independent of email copy. Verify the link and copy with `go test ./internal/emaildelivery -run TestCommunityReviewEmail`. No new migration or probe release.
+
 **1 Jan 2027 UTC** · Delhi review email for [#209](https://github.com/shady-labs/downbad-infra/issues/209). Migration 056 adds a private, one-off delivery for the current offer. Confirm and email the host in the same admin transaction, or send once for an eligible pending offer. The URL opens the fixed pilot page. Review still requires the paired browser session or signed device proof. Keep customer dispatch off.
 
 - Deploy API before web. Check migration preflight, the provider acceptance status, and the API and worker. Use disposable fixtures for retries and withdrawal. For rollback, restore web then API and retain migration 056. The current email offer and host consent are separate.

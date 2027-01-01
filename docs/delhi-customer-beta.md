@@ -11,7 +11,7 @@ The existing pairing can continue the first-party health check.
 1. Complete the matched trial and verify stop, recovery, removal and resource
    use on the existing paired PC. Use equivalent timing at all three locations.
    Record missing windows and keep the volunteer's identity and logs private.
-2. Verify the signed Windows x64 beta update. In God Mode, admit an eligible
+2. Verify the signed beta update for the host’s operating system. In God Mode, admit an eligible
    project and exact public DNS HTTPS URL ending in `/health`, `/healthz` or
    `/readyz` at the default port. The owner publishes the generated TXT record
    at `_pninefive-delhi.<target host>`. Its value is `pninefive-delhi=` followed
@@ -20,11 +20,12 @@ The existing pairing can continue the first-party health check.
    seven days. A different destination needs new admission and host consent.
 3. Enter the paired host's email in God Mode and choose **Confirm and email
    host**. For an existing pending offer, choose **Send review email**. The
-   email opens [pilot controls](https://pninefive.xyz/delhi/pilot) and contains
-   instructions for an expired browser session. It carries no pairing code or
-   signed device claim. The volunteer reviews in their existing pilot session
-   or runs the verified `review-customer-scope` command on the paired PC. The
-   five-minute device link creates a separate 15-minute review session.
+   email opens [pilot controls](https://pninefive.xyz/delhi/pilot). The host can
+   review in their existing pilot session or choose their probe’s operating
+   system to open a new review link. Run the listed `review-customer-scope`
+   command on the paired machine under the original pairing account. The
+   email has only the public pilot link. The five-minute device link creates
+   a separate 15-minute review session.
    Approve or decline the destination, workload and local stop controls.
 4. After matched validation, independent review, host consent and the cohort
    decision, an operator can set `P95_COMMUNITY_CUSTOMER_BETA=1` on production

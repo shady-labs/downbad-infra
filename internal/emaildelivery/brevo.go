@@ -176,8 +176,7 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 		c.CTA = "Open pilot controls"
 		c.Link = brand.Public + "/delhi/pilot"
 		c.Details = []string{
-			"If your browser session expired, run the verified probe in the original paired account with review-customer-scope.",
-			`Windows PowerShell: .\pninefive-probe-windows-amd64.exe review-customer-scope`,
+			"If you need a new review link, open the pilot controls and choose the paired machine’s operating system. Run the listed command on that machine from the account you used to pair it.",
 			"Customer checks stay off. Your decision records consent for a future rollout.",
 		}
 		c.Note = "If you didn’t expect this offer, ignore this email."
