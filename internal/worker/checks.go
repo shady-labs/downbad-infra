@@ -27,12 +27,16 @@ type monitor struct {
 	WebsiteID, WebsiteSalt           string
 	WebsiteEnabled                   bool
 	WebsiteStart                     int64
+	RegionMode                       string
+	RegionReselectAfter              int64
 }
 
-const monitorFields = `m.workspace,m.id,m.name,m.kind,m.target,m.period,m.timeout,m.slow,m.threshold,
-m.published,m.paused,m.created,m.due,m.heartbeat,m.failures,m.state,COALESCE(m.lease,''),m.region,COALESCE(m.lease_until,0),
-COALESCE(m.website_revision,''),COALESCE(m.website_salt::text,''),m.website_enabled,
-coalesce((SELECT value FROM overline.runtime WHERE key='website_security_start'),-1)`
+const monitorIdentity = `m.workspace,m.id,m.name,m.kind,m.target,m.period,m.timeout,m.slow,m.threshold,m.published,m.paused,m.created,`
+
+const monitorWebsiteFields = `COALESCE(m.website_revision,''),COALESCE(m.website_salt::text,''),m.website_enabled,
+coalesce((SELECT value FROM overline.runtime WHERE key='website_security_start'),-1),m.region_mode,m.region_reselect_after`
+
+const monitorFields = monitorIdentity + `m.due,m.heartbeat,m.failures,m.state,COALESCE(m.lease,''),m.region,COALESCE(m.lease_until,0),` + monitorWebsiteFields
 
 func (w *Worker) claimMonitors(ctx context.Context, workspace string, now time.Time, limit int, active ...string) ([]monitor, error) {
 	rows, err := w.pool.Query(ctx, `WITH ready AS (
@@ -129,7 +133,7 @@ func same[T comparable](a, b *T) bool { return a == b || (a != nil && b != nil &
 // Keep the observed sample, monitor state, transition and outbox writes in one
 // transaction. A heartbeat or manual edit during a probe supersedes the claim.
 func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result network.Result, now int64) error {
-	var accepted bool
+	var accepted, reevaluatePrimary bool
 	err := pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+monitorFields+` FROM overline.monitors m WHERE m.workspace=$1 AND m.id=$2 FOR UPDATE`, snapshot.Workspace, snapshot.ID)
 		if err != nil {
@@ -145,7 +149,7 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 		if m.Lease == "" || m.Lease != snapshot.Lease || m.LeaseUntil <= now {
 			return nil
 		}
-		if m.Paused || m.Region != snapshot.Region || m.Timeout != snapshot.Timeout || m.Slow != snapshot.Slow || m.Period != snapshot.Period || m.Due != snapshot.Due || !same(m.Target, snapshot.Target) || !same(m.Heartbeat, snapshot.Heartbeat) {
+		if m.Paused || m.RegionMode != snapshot.RegionMode || m.Region != snapshot.Region || m.Timeout != snapshot.Timeout || m.Slow != snapshot.Slow || m.Period != snapshot.Period || m.Due != snapshot.Due || !same(m.Target, snapshot.Target) || !same(m.Heartbeat, snapshot.Heartbeat) {
 			_, err = tx.Exec(ctx, "UPDATE overline.monitors SET lease=NULL,lease_until=NULL WHERE workspace=$1 AND id=$2", m.Workspace, m.ID)
 			return err
 		}
@@ -180,6 +184,9 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 		}
 		_, err = tx.Exec(ctx, `UPDATE overline.monitors SET state=$3,failures=$4,due=$5,checked=$6,coverage_gap=NULL,lease=NULL,lease_until=NULL
     WHERE workspace=$1 AND id=$2`, m.Workspace, m.ID, state, failures, due, now)
+		if err == nil && event == "" && m.Kind == "http" && m.RegionMode == "auto" && result.Region == m.Region && result.Code >= 200 && result.Code < 300 && (state == "operational" || state == "degraded") {
+			reevaluatePrimary = true
+		}
 		if err != nil || event == "" {
 			return err
 		}
@@ -219,6 +226,9 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 	})
 	if err == nil && accepted && snapshot.eligible(time.UnixMilli(now)) {
 		w.observeWebsite(ctx, snapshot, result.Website, now)
+	}
+	if err == nil && reevaluatePrimary {
+		w.reconcileAutoRegion(ctx, snapshot, now)
 	}
 	return err
 }

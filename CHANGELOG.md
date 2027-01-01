@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Choose an automatic or pinned primary for managed HTTP checks and add bounded secondary locations. Comparison history stays separate from incident and alert evaluation.
+
 - Widgets can optionally show machine specs. The new boolean `specs` (default `false`; an edit without it keeps the stored value) adds OS family, architecture, cores and total memory and disk from the latest accepted report to `GET /widget/{id}/data`, and is `null` when off. Kernel, uptime, hostname, interfaces and services never appear. Migration 048 adds one column; the cache header, 404s, metric filter, bearer keys, MCP and status snapshots are unchanged.
 - Publish a read-only system stats widget for one server and embed it with an `<iframe>` ([#210](https://github.com/shady-labs/downbad-infra/issues/210)). Dashboard routes under `/app/api/widgets` create, list, edit (with a stale-version 409), disable and delete up to 20 widgets per workspace. `GET /widget/{id}/data` serves only the chosen metrics under an unguessable public ID, blanks readings past the stale cutoff, caches for at most 30 seconds and returns 404 for disabled, deleted, unknown and removed-server widgets. Migration 047 adds one table; bearer keys, MCP, OpenAPI and public status snapshots are unchanged.
 

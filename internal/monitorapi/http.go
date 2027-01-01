@@ -18,7 +18,7 @@ import (
 )
 
 var (
-	monitorPath = regexp.MustCompile(`^/v1/monitors/([a-f0-9-]+)(/checks|/analytics)?$`)
+	monitorPath = regexp.MustCompile(`^/v1/monitors/([a-f0-9-]+)(/checks|/analytics|/regions)?$`)
 	decimal     = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$`)
 )
 
@@ -44,12 +44,16 @@ func ServeScopedRead(w http.ResponseWriter, r *http.Request, scope func(context.
 			if items == nil {
 				items = []Monitor{}
 			}
-			result = itemList[Monitor]{Items: items, RemoteRegions: regional.Available()}
+			result = itemList[Monitor]{Items: items, RemoteRegions: regional.Available(), RegionalMonitoring: true}
 			return err
 		}
 
 		item, err := reader.Get(r.Context(), match[1])
 		if err != nil {
+			return err
+		}
+		if match[2] == "/regions" {
+			result, err = reader.Regions(r.Context(), item, strings.ToLower(r.URL.Query().Get("range")))
 			return err
 		}
 		if match[2] == "/analytics" {
@@ -82,6 +86,8 @@ func ServeScopedRead(w http.ResponseWriter, r *http.Request, scope func(context.
 
 	case errors.Is(err, ErrNotFound):
 		apihttp.JSON(w, http.StatusNotFound, errorBody{"Resource not found."})
+	case errors.Is(err, ErrInvalidRange):
+		apihttp.JSON(w, http.StatusBadRequest, errorBody{"Choose Live, 1h, 6h, 24h, 7d, 30d or 90d."})
 	case errors.As(err, &invalid):
 		apihttp.JSON(w, http.StatusBadRequest, errorBody{invalid.Error()})
 	default:
@@ -101,8 +107,9 @@ func routeKind(list bool, match []string) string {
 }
 
 type itemList[T any] struct {
-	Items         []T      `json:"items"`
-	RemoteRegions []string `json:"remoteRegions,omitempty"`
+	Items              []T      `json:"items"`
+	RemoteRegions      []string `json:"remoteRegions,omitempty"`
+	RegionalMonitoring bool     `json:"regionalMonitoring,omitempty"`
 }
 
 type errorBody struct {

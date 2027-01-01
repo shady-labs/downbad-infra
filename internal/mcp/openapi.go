@@ -15,11 +15,12 @@ var operations = []struct{ method, path, scope, summary, query, body string }{
 	{"get", "/v1/radar", "", "Read the public feed", "", ""},
 	{"get", "/v1/workspace", "workspace", "Verify current workspace", "", ""},
 	{"get", "/v1/monitors", "monitors", "List monitors", "+recentChecks", ""},
-	{"post", "/v1/monitors", "monitors", "Create HTTP, TCP or heartbeat monitor. HTTP and TCP require target. HTTP region defaults to iad1. Use only advertised remoteRegions with interval ≥300s and timeout ≤8s.", "", "*name *type target region +intervalSeconds +timeoutSeconds +failureThreshold +slowMs ?published ?paused"},
+	{"post", "/v1/monitors", "monitors", "Create HTTP, TCP or heartbeat monitor. HTTP and TCP require target. HTTP supports Auto or a pinned region. Omit region for Auto. Remote checks require interval ≥300s and timeout ≤8s.", "", "*name *type target region regionMode secondaryRegions +intervalSeconds +timeoutSeconds +failureThreshold +slowMs ?published ?paused"},
 	{"get", "/v1/monitors/{id}", "monitors", "Get monitor", "", ""},
-	{"patch", "/v1/monitors/{id}", "monitors", "Edit monitor. Changing target clears checks and server links and requires the current expectedTarget and replaceTarget=true. An open automatic incident blocks replacement.", "", "name target region expectedTarget ?replaceTarget +intervalSeconds +timeoutSeconds +failureThreshold +slowMs ?published ?paused"},
+	{"patch", "/v1/monitors/{id}", "monitors", "Edit monitor. Changing target clears checks and server links and requires the current expectedTarget and replaceTarget=true. An open automatic incident blocks replacement.", "", "name target region regionMode secondaryRegions expectedTarget ?replaceTarget +intervalSeconds +timeoutSeconds +failureThreshold +slowMs ?published ?paused"},
 	{"post", "/v1/monitors/{id}/check", "monitors", "Queue a local check. Remote locations are scheduled only.", "", ""},
 	{"get", "/v1/monitors/{id}/checks", "monitors", "Read checks", "+limit +before", ""},
+	{"get", "/v1/monitors/{id}/regions", "monitors", "Read selected regions with independent coverage and aligned history. Defaults to Live.", "range", ""},
 	{"get", "/v1/monitors/{id}/analytics", "monitors", "Read analytics", "*range", ""},
 	{"get", "/v1/servers", "servers", "Read server inventory and recent samples", "", ""},
 	{"get", "/v1/servers/{id}/history", "servers", "Read server metrics", "*range", ""},
@@ -96,6 +97,12 @@ func field(s string) (string, object) {
 		schema["enum"] = []string{"running", "failed"}
 	case "range":
 		schema["enum"] = spans
+	case "regionMode":
+		schema["enum"] = []string{"auto", "pinned"}
+	case "secondaryRegions":
+		schema["type"] = "array"
+		schema["items"] = object{"type": "string", "enum": []string{"iad1", "bom1", "sin1"}}
+		schema["maxItems"], schema["uniqueItems"] = 2, true
 	case "commit":
 		schema["pattern"] = "^[0-9a-fA-F]{6,64}$"
 	case "theme":
@@ -134,6 +141,9 @@ func specification() object {
 		}
 		for _, q := range strings.Fields(o.query) {
 			k, v := field(q)
+			if k == "range" && strings.HasSuffix(o.path, "/regions") {
+				v["enum"] = append([]string{"live"}, spans...)
+			}
 			if k == "range" && o.scope == "servers" {
 				v["enum"] = append([]string{"1m", "5m", "10m", "15m"}, spans...)
 			}

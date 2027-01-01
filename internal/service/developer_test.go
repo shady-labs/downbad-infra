@@ -205,6 +205,9 @@ func developerLifecycle(t *testing.T, buildCLI func() (string, error), configure
 	request("GET", path, "", key, "", origin, 401)
 	request("GET", "/v1/monitors", "", legacy, "", "", 200)
 	request("GET", "/v1/monitors", "", key, "", "", 200)
+	fixture.run("regional_monitors", func(f developerFixture) {
+		checkRegionalMonitors(f, owner, other, first, second, key)
+	})
 	request("POST", "/v1/monitors", "", key, "{}", "", 403)
 	request("GET", "/v1/servers", "", key, "", "", 403)
 	request("POST", "/v1/servers", "", key, "{}", "", 403)

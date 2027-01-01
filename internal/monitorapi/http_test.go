@@ -12,6 +12,10 @@ import (
 
 type testReader struct{}
 
+func (testReader) Regions(context.Context, Monitor, string) (RegionalHistory, error) {
+	return RegionalHistory{}, nil
+}
+
 func (testReader) List(_ context.Context, recent int) ([]Monitor, error) {
 	if recent == 0 {
 		return nil, nil
