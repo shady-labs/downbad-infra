@@ -35,14 +35,16 @@ func (h *handler) workspace(ctx context.Context, token string) (object, error) {
 }
 
 func (h *handler) session(ctx context.Context, token string) (object, error) {
-	anonymous := object{"user": nil}
+	anonymous := object{"user": nil, "githubSignIn": h.githubOffered()}
 	if token == "" {
 		return anonymous, nil
 	}
 	var body object
 	err := h.pool.QueryRow(ctx, `SELECT jsonb_build_object(
+ 'githubSignIn',$3::boolean,
  'user',jsonb_build_object('name',u.name,'handle',u.handle,'email',(SELECT e.email FROM overline.app_emails e WHERE e.user_id=u.id),
- 'passkeys',EXISTS(SELECT 1 FROM overline.app_passkeys p WHERE p.user_id=u.id)),
+ 'passkeys',EXISTS(SELECT 1 FROM overline.app_passkeys p WHERE p.user_id=u.id),
+ 'github',(SELECT g.login FROM overline.app_github_accounts g WHERE g.user_id=u.id)),
  'admin',EXISTS(SELECT 1 FROM overline.platform_admins a WHERE a.user_id=u.id),
  'workspace',jsonb_build_object('slug',w.slug,'name',w.name,'pilot',w.self_serve),
  'workspaces',(SELECT jsonb_agg(jsonb_build_object('slug',mw.slug,'name',mw.name,'organization',mw.organization) ORDER BY m.joined,mw.slug)
@@ -57,7 +59,7 @@ func (h *handler) session(ctx context.Context, token string) (object, error) {
  JOIN overline.workspaces w ON w.slug=s.workspace
  JOIN overline.organizations o ON o.slug=w.organization
  JOIN overline.organization_members om ON om.organization=o.slug AND om.user_id=u.id
- WHERE s.token_hash=$1 AND s.expires>$2`, digest(token), time.Now().UnixMilli()).Scan(&body)
+ WHERE s.token_hash=$1 AND s.expires>$2`, digest(token), time.Now().UnixMilli(), h.githubOffered()).Scan(&body)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return anonymous, nil
 	}

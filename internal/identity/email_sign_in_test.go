@@ -43,25 +43,9 @@ func TestSignInAddress(t *testing.T) {
 // signup, sign-in, passkey-only administration, the first passkey window,
 // adding an address to a passkey account and the per-address limit.
 func TestEmailSignInLifecycle(t *testing.T) {
-	runtimeURL, adminURL := os.Getenv("OVERLINE_GO_TEST_DATABASE_URL"), os.Getenv("TEST_ADMIN_URL")
-	if runtimeURL == "" || adminURL == "" {
-		t.Skip("requires local disposable PostgreSQL and TEST_ADMIN_URL")
-	}
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
-	open := func(conn string) *pgxpool.Pool {
-		loc, err := url.Parse(conn)
-		if err != nil || (loc.Hostname() != "localhost" && loc.Hostname() != "127.0.0.1" && loc.Hostname() != "::1") || !strings.HasPrefix(loc.Path, "/cockblock_go_test") || loc.RawQuery != "" {
-			t.Fatal("expected local disposable database")
-		}
-		store, err := postgres.Open(ctx, conn, os.Getenv("OVERLINE_DATABASE_CA"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(store.Close)
-		return store.Pool()
-	}
-	pool, admin := open(runtimeURL), open(adminURL)
+	pool, admin := disposablePools(t, ctx)
 	prefix := "em" + uuid.NewString()[:8]
 	domain := prefix + ".example.test"
 	keyUser, keyToken := prefix+"-key", opaque()
@@ -241,4 +225,26 @@ func TestEmailSignInLifecycle(t *testing.T) {
 		t.Fatalf("per-address limit: %d links", links(flood))
 	}
 	request("", "/app/auth/email/request", object{"email": "bad address"}, 400)
+}
+
+// The runtime pool serves requests; the admin pool seeds and cleans fixtures.
+func disposablePools(t *testing.T, ctx context.Context) (*pgxpool.Pool, *pgxpool.Pool) {
+	t.Helper()
+	runtimeURL, adminURL := os.Getenv("OVERLINE_GO_TEST_DATABASE_URL"), os.Getenv("TEST_ADMIN_URL")
+	if runtimeURL == "" || adminURL == "" {
+		t.Skip("requires local disposable PostgreSQL and TEST_ADMIN_URL")
+	}
+	open := func(conn string) *pgxpool.Pool {
+		loc, err := url.Parse(conn)
+		if err != nil || (loc.Hostname() != "localhost" && loc.Hostname() != "127.0.0.1" && loc.Hostname() != "::1") || !strings.HasPrefix(loc.Path, "/cockblock_go_test") || loc.RawQuery != "" {
+			t.Fatal("expected local disposable database")
+		}
+		store, err := postgres.Open(ctx, conn, os.Getenv("OVERLINE_DATABASE_CA"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(store.Close)
+		return store.Pool()
+	}
+	return open(runtimeURL), open(adminURL)
 }

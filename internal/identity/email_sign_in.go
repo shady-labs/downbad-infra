@@ -145,11 +145,11 @@ func (h *handler) removeEmail(w http.ResponseWriter, r *http.Request, token stri
 		if err != nil {
 			return err
 		}
-		var passkeys bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM overline.app_passkeys WHERE user_id=$1)`, user).Scan(&passkeys); err != nil {
+		var other bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM overline.app_passkeys WHERE user_id=$1) OR EXISTS(SELECT 1 FROM overline.app_github_accounts WHERE user_id=$1)`, user).Scan(&other); err != nil {
 			return err
 		}
-		if !passkeys {
+		if !other {
 			return fail(409, "Save a passkey before removing your sign-in email, or you won’t be able to sign in again.")
 		}
 		if _, err = tx.Exec(ctx, `DELETE FROM overline.app_emails WHERE user_id=$1`, user); err != nil {

@@ -308,6 +308,15 @@ Email is a second sign-in method beside passkeys; there is no password. An accou
 - Signed in, `add` `{email}` sends a confirmation link (another account's address answers 202 and sends nothing) and `remove` refuses while the account has no passkey.
 - `app_sessions.method` records `passkey` or `email`. Platform administration requires `passkey`. `POST /app/auth/passkeys/first` saves the first passkey of an account without one, only within 15 minutes of signing in.
 
+## GitHub sign-in
+
+GitHub is a third sign-in method, from its own OAuth App (`PNINEFIVE_GITHUB_LOGIN_CLIENT_ID`, `PNINEFIVE_GITHUB_LOGIN_CLIENT_SECRET`) with no scopes, callback `https://pninefive.xyz/app?sign-in=github`. It is unrelated to the GitHub import App and grants nothing beyond signing in. Without both values, or on any other origin, the routes answer 404.
+
+- `POST /app/auth/github/start` `{connect?}` returns a GitHub authorize `url` with a one-time state and PKCE challenge held in the challenge cookie. `connect` requires a session and binds the state to it.
+- `finish` `{code, state}` consumes the state, exchanges the code and reads only the numeric GitHub ID and login; the token is never stored. A connected ID signs in (`purpose: sign-in`, `suggestPasskey` on a first sign-in without a passkey). In connect mode it links the current account, 409 when another account holds that ID. Otherwise it answers `purpose: sign-up` and holds the identity for `create` `{name, handle}`, which creates the account; a rejected username keeps it.
+- `unlink` refuses while GitHub is the only sign-in method. Accounts are never matched by email.
+- Sessions carry `githubSignIn` and `user.github`. `app_sessions.method` records `github`; platform administration still requires `passkey`.
+
 ## Embeddable system stats widgets
 
 A workspace can publish read-only CPU, memory, disk and network readings for one server and embed them on any website with an `<iframe>` ([#210](https://github.com/shady-labs/downbad-infra/issues/210)). Widgets never carry an API key. Each widget has its own random public ID: 26 characters of lowercase base32 (128 bits), never derived from the server ID. The web builder and the embed page live in the web repository and ship after this API.
