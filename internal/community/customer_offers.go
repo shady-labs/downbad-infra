@@ -392,9 +392,12 @@ func (p *Pilot) sendAccountOffer(ctx context.Context, tx pgx.Tx, cmd offerAdminC
 		return "", false, err
 	}
 	var id string
+	// The slot lock serializes replacements, including those in the same millisecond.
 	err = tx.QueryRow(ctx, `INSERT INTO overline.community_customer_offers(probe,device,user_id,project_revision,endpoint,
  max_checks_per_hour,state,created,expires,delivery_state,address,queued_at,due)
- VALUES($1,$2,$3,$4::uuid,$5,$6,'pending',$7,$8,'queued',$9,$7,$7) RETURNING id::text`, host.probe, host.device,
+ VALUES($1,$2,$3,$4::uuid,$5,$6,'pending',
+ GREATEST($7::bigint,(SELECT max(created)+1 FROM overline.community_customer_offers WHERE probe=$1)),
+ $8,'queued',$9,$7,$7) RETURNING id::text`, host.probe, host.device,
 		host.user, project.Revision, project.Endpoint, customerOfferLimit, ms, min(now+customerOfferLifetime, project.VerifiedUntil), host.email).Scan(&id)
 	return id, err == nil, err
 }
