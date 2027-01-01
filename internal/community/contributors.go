@@ -62,6 +62,9 @@ func (p *Pilot) ApplicationStatus(signedIn bool) ContributorView {
 func contributorActivity(ctx context.Context, tx pgx.Tx, c contributor, now int64) (ContributorView, error) {
 	v := c.ContributorView
 	v.State = c.phase(now)
+	if v.Ongoing {
+		v.TrialEnds = 0
+	}
 	err := tx.QueryRow(ctx, `SELECT count(measured) FILTER (WHERE measured>$2-86400),
  COALESCE(max(measured),0) FROM overline.community_contributor_jobs WHERE contributor=$1::uuid`, c.ID, now).Scan(&v.Checks, &v.LastCheck)
 	return v, err

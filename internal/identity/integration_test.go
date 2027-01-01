@@ -512,7 +512,7 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		request(userToken, queue, nil, 403)
 		id := uuid.NewString()
 		exec(`INSERT INTO overline.community_contributors(id,user_id,device,state,created,pair_until,trial_ends)
- VALUES($1,$2,$3,'pending',$4,$4,$4+3600)`, id, subject, opaque(), time.Now().Unix())
+ VALUES($1,$2,$3,'pending',$4,$4,$4::bigint+3600)`, id, subject, opaque(), time.Now().Unix())
 		if other := parse(request(ownerToken, application, nil, 200)); other["state"] != "none" || other["id"] != nil {
 			t.Fatal("application crossed account boundaries")
 		}

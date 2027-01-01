@@ -5,7 +5,7 @@
 **1 Jan 2027 UTC** · [Community contributions](https://github.com/shady-labs/downbad-interface/issues/135) add a passkey account, signed pairing, review and host controls over the existing probe builds. Migration 051 adds a separate first-party queue and observation store. See the [contract and operator guide](docs/community-contributors.md).
 
 - API precedes web. Verify the migration, health, sustained worker cadence and the closed public view. Keep applications closed pending [acceptance evidence #165](https://github.com/shady-labs/downbad-infra/issues/165). Leave Delhi customer dispatch off.
-- Use the disposable contributor lifecycle for pairing, ownership, approval, replay rejection, cadence, pause, promotion and revocation. Rehearse the previous API on migration 051. Restore web then API on regression and preserve the additive schema.
+- Disposable TLS PostgreSQL passed migration preflight, the signed contributor lifecycle, account and cross-origin isolation, and administrator audit checks. Rehearse the previous API on migration 051. Restore web then API on regression and preserve the additive schema.
 
 **1 Jan 2027 UTC** · [Delhi beta #204](https://github.com/shady-labs/downbad-infra/issues/204). Migration 050, existing-pairing review, verified admission and diagnostic-only history support the [closed rollout](docs/delhi-customer-beta.md).
 
