@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a signed community probe application flow with passkey accounts, platform-admin review, private first-party results and volunteer pause and removal. Application intake is closed by default.
+
 - Add host approval, DNS-verified project admission and private opt-in Delhi diagnostics. Customer dispatch starts closed.
 
 - Choose an automatic or pinned primary for managed HTTP checks and add bounded secondary locations. Comparison history stays separate from incident and alert evaluation.

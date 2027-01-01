@@ -61,6 +61,13 @@ func (p *Pilot) Control(ctx context.Context, action string) error {
 // Sweep shares the existing worker's maintenance pass. Deadlines are also
 // enforced synchronously on every request regardless of scheduler health.
 func (p *Pilot) Sweep(ctx context.Context) error {
+	now := p.now().Unix()
+	contributorsErr := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "DELETE FROM overline.community_contributor_jobs WHERE issued<=$1-172800", now); err != nil {
+			return err
+		}
+		return pruneContributors(ctx, tx, now)
+	})
 	_, err := p.locked(ctx, func(tx pgx.Tx, s *slot, now int64) (response, error) {
 		if _, err := tx.Exec(ctx, `WITH expired AS (DELETE FROM overline.community_customer_jobs WHERE issued<=$1-172800)
  DELETE FROM overline.community_customer_audit WHERE at<=$1-7776000`, now); err != nil {
@@ -94,5 +101,5 @@ func (p *Pilot) Sweep(ctx context.Context) error {
 		}
 		return response{}, nil
 	})
-	return err
+	return errors.Join(contributorsErr, err)
 }

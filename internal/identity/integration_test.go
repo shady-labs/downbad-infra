@@ -500,6 +500,38 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 	request(ownerToken, "/app/auth/workspace/select", object{"slug": owner}, 200)
 	request(ownerToken, "/admin", nil, 204)
 	request(userToken, "/admin/overview", nil, 403)
+	t.Run("community applications", func(t *testing.T) {
+		const application, queue = "/app/api/community-probes", "/admin/community-applications"
+		t.Setenv("P95_COMMUNITY_APPLICATIONS_OPEN", "")
+		t.Setenv("P95_COMMUNITY_SIGNING_SEED", opaque())
+		if anonymous := parse(request("", application, nil, 200)); anonymous["signedIn"] != false || anonymous["applicationsOpen"] != false {
+			t.Fatal("anonymous request advertised a session or open enrollment")
+		}
+		request("", application, object{"action": "remove", "id": opaque()}, 401)
+		request(userToken, application, object{"action": "connect", "locator": opaque()}, 409)
+		request(userToken, queue, nil, 403)
+		id := uuid.NewString()
+		exec(`INSERT INTO overline.community_contributors(id,user_id,device,state,created,pair_until,trial_ends)
+ VALUES($1,$2,$3,'pending',$4,$4,$4::bigint+3600)`, id, subject, opaque(), time.Now().Unix())
+		if other := parse(request(ownerToken, application, nil, 200)); other["state"] != "none" || other["id"] != nil {
+			t.Fatal("application crossed account boundaries")
+		}
+		if own := parse(request(userToken, application, nil, 200)); own["state"] != "pending" || own["id"] != id {
+			t.Fatal("contributor did not receive their application")
+		}
+		request(userToken, queue, object{"action": "approve", "id": id}, 403)
+		origin = "https://foreign.example"
+		request(ownerToken, queue, object{"action": "approve", "id": id}, 403)
+		origin = brand.Public
+		request(ownerToken, queue, object{"action": "approve", "id": id}, 200)
+		request(ownerToken, queue, object{"action": "revoke", "id": id}, 200)
+		var count int
+		if err := admin.QueryRow(ctx, `SELECT count(*) FROM overline.admin_audit
+ WHERE actor=$1 AND target=$2 AND action IN ('community application approve','community application revoke')
+ AND detail='' AND decision='allow'`, owner, id).Scan(&count); err != nil || count != 2 {
+			t.Fatal("review did not record both administrator actions", err)
+		}
+	})
 	const pilotPath = "/admin/community"
 	request("", pilotPath, nil, 401)
 	request(userToken, pilotPath, nil, 403)

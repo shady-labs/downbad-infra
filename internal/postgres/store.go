@@ -117,6 +117,14 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    NOT has_table_privilege('overline.community_jobs','DELETE') AND
    has_function_privilege('overline.expire_community_jobs()','EXECUTE') AND
    NOT has_table_privilege('overline.community_gate','DELETE,INSERT') AND
+   has_table_privilege('overline.community_contributor_gate','SELECT') AND
+   has_table_privilege('overline.community_contributor_gate','UPDATE') AND
+   NOT has_table_privilege('overline.community_contributor_gate','DELETE,INSERT') AND
+   NOT EXISTS (
+     SELECT 1 FROM unnest(ARRAY['community_contributors','community_contributor_jobs']) AS t(name)
+     CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS p(op)
+     WHERE NOT has_table_privilege('overline.'||t.name,p.op)
+   ) AND
    has_table_privilege('overline.monitors','INSERT') AND
    has_table_privilege('overline.servers','UPDATE') AND
    NOT EXISTS (

@@ -106,6 +106,16 @@ func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, 
 		return status(403), nil
 	}
 	if path == "pair" {
+		var pilot bool
+		if err := p.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM overline.community_host WHERE device=$1 OR locator=$2)", req.Device, locator(req.Device, req.Nonce)).Scan(&pilot); err != nil {
+			return response{}, err
+		}
+		if !pilot {
+			out, err := p.pairContributor(ctx, req)
+			if out.code != 0 || err != nil {
+				return out, err
+			}
+		}
 		return p.bind(ctx, req)
 	}
 	// Unknown public keys cannot contend for a lease or inflate host counters.
@@ -114,7 +124,7 @@ func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, 
 		return response{}, err
 	}
 	if !known {
-		return status(403), nil
+		return p.serveContributor(ctx, path, req)
 	}
 	return p.locked(ctx, func(tx pgx.Tx, s *slot, now int64) (response, error) {
 		if !s.enabled || s.device != req.Device || s.policy != s.acceptedPolicy() || (s.state != "active" && s.state != "paused") || now >= s.stop {

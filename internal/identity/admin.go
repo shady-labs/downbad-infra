@@ -85,7 +85,7 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 	match := visitPattern.FindStringSubmatch(path)
 	api := match != nil && strings.HasPrefix(match[2], "/api")
 	var command []byte
-	if path == "/admin/community" {
+	if path == "/admin/community" || path == "/admin/community-applications" {
 		if r.URL.RawQuery != "" || len(r.Header.Values("Authorization")) > 0 || len(r.Header.Values("X-Downbad-Workspace")) > 0 {
 			return missing
 		}
@@ -126,6 +126,15 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 		switch {
 		case path == "/admin":
 			status = 204
+		case path == "/admin/community-applications":
+			var action, target string
+			body, action, target, err = community.New(h.pool).AdminApplications(ctx, tx, command)
+			if err != nil {
+				return communityApplicationError(err)
+			}
+			if action != "" {
+				err = actor.audit(ctx, tx, "community application "+action, target, "")
+			}
 		case path == "/admin/community":
 			var action string
 			body, action, err = community.New(h.pool).Admin(ctx, tx, command)
