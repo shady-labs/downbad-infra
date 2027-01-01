@@ -87,7 +87,7 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 	match := visitPattern.FindStringSubmatch(path)
 	api := match != nil && strings.HasPrefix(match[2], "/api")
 	var command []byte
-	if path == "/admin/community" || path == "/admin/community-applications" {
+	if path == "/admin/community" || path == "/admin/community-applications" || path == "/admin/community-offers" {
 		if r.URL.RawQuery != "" || len(r.Header.Values("Authorization")) > 0 || len(r.Header.Values("X-Downbad-Workspace")) > 0 {
 			return missing
 		}
@@ -116,7 +116,7 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 		return signedOut
 	}
 	var image []byte
-	var body object
+	var body any
 	var status = 200
 	var tenant visit
 	err := pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
@@ -128,6 +128,15 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 		switch {
 		case path == "/admin":
 			status = 204
+		case path == "/admin/community-offers":
+			var action, target string
+			body, action, target, err = community.New(h.pool).AdminOffers(ctx, tx, command)
+			if err != nil {
+				return communityApplicationError(err)
+			}
+			if action != "" {
+				err = actor.audit(ctx, tx, "community offer "+action, target, "")
+			}
 		case path == "/admin/community-applications":
 			var action, target string
 			body, action, target, err = community.New(h.pool).AdminApplications(ctx, tx, command)

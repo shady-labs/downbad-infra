@@ -64,9 +64,10 @@ func TestCommunityContributorAdmission(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	f.customerExec(t, `INSERT INTO overline.community_contributors(user_id,device,state,created,pair_until,trial_ends)
- SELECT $1||i,$1||i,'pending',$2,$2,$2::bigint+3600 FROM generate_series(1,$3::integer) AS t(i)`,
-		prefix, now, applicationCapacity-1)
+	f.customerExec(t, `INSERT INTO overline.community_contributors(user_id,device,state,created,pair_until,trial_ends,review_state,trial_started)
+ SELECT $1||i,$1||i,'pending',$2,$2,$2::bigint+3600,CASE WHEN i<$4 THEN 'trial' ELSE 'legacy' END,
+ CASE WHEN i<$4 THEN $2 ELSE 0 END FROM generate_series(1,$3::integer) AS t(i)`,
+		prefix, now, applicationCapacity-1, trialCapacity)
 	f.customerExec(t, `INSERT INTO overline.community_contributors(user_id,locator_hash,state,created,pair_until,trial_ends)
  SELECT $1||i,convert_to($1||i,'UTF8'),'connecting',$2,$2::bigint+300,$2::bigint+3600
  FROM generate_series($3::integer,$4::integer) AS t(i)`,
@@ -138,34 +139,21 @@ func TestCommunityContributorAdmission(t *testing.T) {
 	if code := f.call("pair", pairs[winner]).Code; code != 200 {
 		t.Fatalf("signed retry after binding returned %d", code)
 	}
-	decline, _ := json.Marshal(map[string]string{"action": "decline", "id": ids[winner]})
-	if err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
-		_, action, target, err := f.AdminApplications(t.Context(), tx, decline)
-		if err == nil && (action != "decline" || target != ids[winner]) {
-			t.Error("decline did not supply the bounded audit identifiers")
-		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
+	f.customerExec(t, "DELETE FROM overline.app_users WHERE id=$1||$2::integer", prefix, applicationCapacity-1)
+	if code := f.call("pair", pairs[waiting]).Code; code != 204 {
+		t.Fatalf("a free review slot bypassed the active trial cap: %d", code)
 	}
-	if v := apply(users[winner], "", "", nil); v.State != "declined" || v.ID != ids[winner] || v.Checks != 0 {
-		t.Fatal("applicant has no private decline notice")
-	}
-	if v := apply(other, "", "", nil); v.State != "none" || v.ID != "" {
-		t.Fatal("decline notice crossed account boundary")
-	}
-	apply(users[winner], "connect", token(32), ErrTransition)
 	apply(users[winner], "remove", uuid.NewString(), ErrTransition)
+	apply(users[winner], "remove", ids[winner], nil)
 	payload, _ := json.Marshal(request{Version: 2, Type: "beta-poll", Device: devices[winner], Nonce: token(16), reading: reading{At: now}})
 	if code := f.call("beta-poll", signContributorFixture(keys[winner], devices[winner], payload)).Code; code != 403 {
-		t.Fatalf("declined key kept worker access: %d", code)
+		t.Fatalf("removed key kept worker access: %d", code)
 	}
 	if code := f.call("pair", pairs[waiting]).Code; code != 200 {
-		t.Fatalf("waiting signed proof could not use the freed review slot: %d", code)
+		t.Fatalf("waiting signed proof could not use the freed trial slot: %d", code)
 	}
-	apply(users[winner], "remove", ids[winner], nil)
 	if v := apply(users[winner], "", "", nil); v.State != "none" || v.ID != "" {
-		t.Fatal("applicant could not erase the decline notice")
+		t.Fatal("removed applicant still has an application")
 	}
 }
 
@@ -216,7 +204,7 @@ func TestCommunityContributorLifecycle(t *testing.T) {
 		}
 	}
 	pair := request{Version: 1, Type: "pair", Device: f.device, Nonce: token(16), reading: reading{At: f.clock.Unix()}}
-	app, _ := json.Marshal(applicationCommand{Action: "connect", Locator: locator(f.device, pair.Nonce)})
+	app, _ := json.Marshal(applicationCommand{Action: "connect", Locator: locator(f.device, pair.Nonce), WantsOngoing: true})
 	apply(owner, string(app), "none", ErrApplicationsClosed)
 	expires := f.clock.Add(time.Minute)
 	f.invited = readInvitedTrial(owner, expires.Format(time.RFC3339), f.clock)
@@ -243,22 +231,49 @@ func TestCommunityContributorLifecycle(t *testing.T) {
 	}
 	f.applicationsOpen = false
 	f.invited = invitedTrial{}
+	f.clock = f.clock.Add(5 * time.Second)
 	if f.call("pair", f.sign(pair)).Code != 200 || f.call("pair", f.sign(otherPair)).Code != 200 {
 		t.Fatal("closed intake blocked a confirmed match or reconnect")
 	}
 	apply(other, "", "none", nil)
-	pending := apply(owner, "", "pending", nil)
-	if pending.ID != v.ID || pending.ApplicationsOpen || pending.Checks != 0 {
-		t.Fatal("invalid pending application")
+	trial := apply(owner, "", "trial", nil)
+	if trial.ID != v.ID || trial.ApplicationsOpen || trial.Checks != 0 || !trial.WantsOngoing || trial.TrialEnds != f.clock.Unix()+trialWindow {
+		t.Fatal("verified pairing did not start a new 24-hour trial with the recorded consent")
+	}
+	update := func(action string) string {
+		raw, _ := json.Marshal(applicationCommand{Action: action, ID: v.ID})
+		return string(raw)
 	}
 	poll := func() envelope {
 		return f.sign(request{Version: 2, Type: "beta-poll", Device: f.device, Nonce: token(16), reading: reading{At: f.clock.Unix()}})
 	}
-	if f.call("beta-poll", poll()).Code != 204 {
-		t.Fatal("unapproved worker received work")
+	reopen := func(wantStatus int, wantOngoing bool) {
+		t.Helper()
+		req := request{Version: 1, Type: "trial-reopen", Device: f.device, Nonce: token(16), reading: reading{At: f.clock.Unix()}}
+		res := f.call(req.Type, f.sign(req))
+		if res.Code != wantStatus {
+			t.Fatalf("trial-reopen got %d want %d", res.Code, wantStatus)
+		}
+		if wantStatus != http.StatusOK {
+			return
+		}
+		var e envelope
+		if err := json.Unmarshal(res.Body.Bytes(), &e); err != nil {
+			t.Fatal(err)
+		}
+		body, _ := b64.DecodeString(e.Payload)
+		sig, _ := b64.DecodeString(e.Signature)
+		var m hostingMode
+		if !ed25519.Verify(f.key.Public().(ed25519.PublicKey), body, sig) || !strict(body, &m) ||
+			m.Version != 1 || m.Type != req.Type || m.Device != req.Device || m.Nonce != req.Nonce ||
+			m.Issued != req.At || m.Ongoing != wantOngoing {
+			t.Fatal("reopen grant was not bound to the signed request")
+		}
 	}
-	admin(v.ID, "approve", nil)
-	admin(v.ID, "promote", ErrTransition)
+	admin(v.ID, "approve", ErrTransition)
+	admin(v.ID, "retest", ErrTransition)
+	admin(v.ID, "decline", ErrTransition)
+	reopen(200, false)
 	job := f.job(t, f.call("beta-poll", poll()))
 	if job.Version != 1 || job.Policy != Policy {
 		t.Fatal("contributor received a customer assignment")
@@ -267,40 +282,108 @@ func TestCommunityContributorLifecycle(t *testing.T) {
 	if f.call("beta-review", betaReview).Code != 403 {
 		t.Fatal("community contributor reached customer review")
 	}
-	done := f.result(job.ID)
+	done := f.sign(request{Version: 1, Type: "result", ID: job.ID, Device: f.device, Limit: 1, Reserved: 64,
+		reading: reading{At: f.clock.Unix(), Status: 200, First: 2, Total: 4}})
 	if f.call("result", done).Code != 204 || f.call("result", done).Code != 409 || f.call("beta-poll", poll()).Code != 204 {
 		t.Fatal("accepted result is not one-shot or cadence was bypassed")
 	}
-	live := apply(owner, "", "running", nil)
+	live := apply(owner, "", "trial", nil)
 	if live.Checks != 1 || live.LastCheck != f.clock.Unix() {
 		t.Fatal("first-party result did not appear in contributor status")
-	}
-	update := func(action string) string {
-		raw, _ := json.Marshal(applicationCommand{Action: action, ID: v.ID})
-		return string(raw)
 	}
 	apply(owner, `{"action":"pause","id":"stale"}`, "", ErrTransition)
 	apply(other, update("pause"), "", ErrTransition)
 	f.clock = f.clock.Add(5 * time.Minute)
 	inFlight := f.job(t, f.call("beta-poll", poll()))
 	apply(owner, update("pause"), "paused", nil)
-	apply(owner, update("resume"), "running", nil)
+	reopen(204, false)
+	apply(owner, update("resume"), "trial", nil)
 	if f.call("result", f.result(inFlight.ID)).Code != 409 || f.call("beta-poll", poll()).Code != 204 {
 		t.Fatal("pause/resume restored an outstanding job or bypassed cadence")
 	}
-	apply(owner, update("request-ongoing"), "running", nil)
-	admin(v.ID, "promote", nil)
-	if active := apply(owner, "", "running", nil); !active.Ongoing || !active.WantsOngoing {
-		t.Fatal("ongoing consent was not recorded")
+	f.clock = time.Unix(trial.TrialEnds, 0)
+	apply(owner, "", "awaiting-review", nil)
+	if waiting := apply(owner, update("pause"), "awaiting-review", nil); !waiting.Paused {
+		t.Fatal("host could not pause while waiting for review")
+	}
+	if waiting := apply(owner, update("resume"), "awaiting-review", nil); waiting.Paused {
+		t.Fatal("host could not clear the pause while waiting for review")
+	}
+	if f.call("beta-poll", poll()).Code != 204 {
+		t.Fatal("trial cutoff left assignments available")
+	}
+	reopen(204, false)
+	if err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
+		view, _, _, err := f.AdminApplications(t.Context(), tx, nil)
+		if err != nil {
+			return err
+		}
+		all := view["probes"].([]ContributorView)
+		if len(all) != 1 || all[0].TrialSummary == nil {
+			t.Fatal("missing admin trial summary")
+		}
+		s := all[0].TrialSummary
+		if s.StartedAt != trial.TrialEnds-trialWindow || s.EndsAt != trial.TrialEnds ||
+			s.Expected != 288 || s.Attempted != 2 || s.Succeeded != 1 || s.Failed != 0 || s.Missing != 287 ||
+			s.Latency == nil || s.Latency.Median != 4 || s.ReservedKiB == nil || *s.ReservedKiB != 64 {
+			t.Fatalf("invalid trial summary: %#v", s)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	admin(v.ID, "retest", nil)
+	apply(owner, "", "retest", nil)
+	reopen(204, false)
+	retest := apply(owner, update("start-retest"), "trial", nil)
+	if retest.ID != v.ID || retest.TrialEnds != f.clock.Unix()+trialWindow {
+		t.Fatal("retest did not retain the pairing and start a separate bounded window")
+	}
+	apply(owner, update("start-retest"), "", ErrTransition)
+	reopen(200, false)
+	retestJob := f.job(t, f.call("beta-poll", poll()))
+	if f.call("result", f.result(retestJob.ID)).Code != 204 {
+		t.Fatal("replacement trial did not accept a first-party result")
+	}
+	f.clock = time.Unix(retest.TrialEnds, 0)
+	apply(owner, update("pause"), "awaiting-review", nil)
+	admin(v.ID, "approve", nil)
+	if active := apply(owner, "", "paused", nil); !active.Ongoing || !active.WantsOngoing || !active.Paused || active.LastSuccess != 0 {
+		t.Fatal("approval did not carry recorded consent or counted a trial result as ongoing")
+	}
+	reopen(204, false)
+	apply(owner, update("resume"), "running", nil)
+	reopen(200, true)
+	firstOngoing := f.job(t, f.call("beta-poll", poll()))
+	if f.call("result", f.result(firstOngoing.ID)).Code != 204 || apply(owner, "", "running", nil).LastSuccess != f.clock.Unix() {
+		t.Fatal("approved worker did not report a fresh ongoing result")
 	}
 	f.contributorsDisabled = true
 	f.clock = f.clock.Add(5 * time.Minute)
 	if f.call("beta-poll", poll()).Code != 204 {
 		t.Fatal("emergency stop left work available")
 	}
+	reopen(204, false)
 	admin(v.ID, "revoke", nil)
 	apply(owner, "", "none", nil)
 	if f.call("beta-poll", poll()).Code != 403 {
 		t.Fatal("revoked device was not removed")
+	}
+
+	f.contributorsDisabled = false
+	newID := uuid.NewString()
+	now := f.clock.Unix()
+	f.customerExec(t, `INSERT INTO overline.community_contributors(id,user_id,device,state,created,pair_until,trial_ends,review_state,trial_started)
+ VALUES($1,$2,$3,'pending',$4,$4,$4,'trial',$5)`, newID, other, f.device, now, now-trialWindow)
+	admin(newID, "approve", nil)
+	if approved := apply(other, "", "approved", nil); approved.Ongoing || approved.WantsOngoing {
+		t.Fatal("approval implied ongoing consent")
+	}
+	if f.call("beta-poll", poll()).Code != 204 {
+		t.Fatal("ongoing work started before the host confirmed")
+	}
+	raw, _ := json.Marshal(applicationCommand{Action: "request-ongoing", ID: newID})
+	if enabled := apply(other, string(raw), "running", nil); !enabled.Ongoing {
+		t.Fatal("approved host could not confirm ongoing consent")
 	}
 }

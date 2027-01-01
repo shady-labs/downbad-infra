@@ -126,6 +126,9 @@ func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, 
 	if !known {
 		return p.serveContributor(ctx, path, req)
 	}
+	if path == "trial-reopen" {
+		return status(404), nil
+	}
 	return p.locked(ctx, func(tx pgx.Tx, s *slot, now int64) (response, error) {
 		if !s.enabled || s.device != req.Device || s.policy != s.acceptedPolicy() || (s.state != "active" && s.state != "paused") || now >= s.stop {
 			return status(410), nil

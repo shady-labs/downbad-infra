@@ -123,7 +123,7 @@ func (p *Pilot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.EscapedPath(), Prefix)
 	browser := strings.HasPrefix(path, "browser/")
 	// A key alone cannot open the pilot. Only the operator can create a slot.
-	if !browser && (len(p.key) == 0 || path != "poll" && path != "result" && path != "pair" && path != "mode" && path != "beta-poll" && path != "beta-result" && path != "beta-review") {
+	if !browser && (len(p.key) == 0 || !workerAction(path)) {
 		reply(w, status(404))
 		return
 	}
@@ -159,6 +159,15 @@ func (p *Pilot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, result)
+}
+
+func workerAction(path string) bool {
+	switch path {
+	case "poll", "result", "pair", "mode", "trial-reopen", "beta-poll", "beta-result", "beta-review":
+		return true
+	default:
+		return false
+	}
 }
 
 // Serialize all transitions on the budget row, including deletion and

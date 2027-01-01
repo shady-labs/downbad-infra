@@ -12,6 +12,7 @@ import (
 
 const (
 	tentativeCapacity = 50
+	trialCapacity     = contributorCapacity
 	// Admission transactions never hold the contributor job cadence row.
 	tentativeGate = 1
 	reviewGate    = 2
@@ -66,19 +67,28 @@ func lockAdmission(ctx context.Context, tx pgx.Tx, gate int) error {
 	return err
 }
 
-const activeReviews = "state <> 'connecting' AND (ongoing OR trial_ends>$1)"
+const activeReviews = "state <> 'connecting' AND (ongoing OR trial_ends>$1 OR review_state<>'legacy' AND trial_ends>$1-86400)"
+const activeTrials = "review_state='trial' AND state<>'connecting' AND trial_ends>$1"
 
 // A browser can fill only the short-lived handshake budget. A worker moves
 // an entry into the review queue after proving its key and matching locator.
 func applicationCapacityReached(ctx context.Context, tx pgx.Tx, now int64, connecting bool) (bool, error) {
 	var full bool
 	err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE `+activeReviews+`) >= $2 OR
- (NOT $3 AND count(*) FILTER (WHERE state='connecting' AND pair_until>$1) >= $4)
- FROM overline.community_contributors`, now, applicationCapacity, connecting, tentativeCapacity).Scan(&full)
+ (NOT $3 AND count(*) FILTER (WHERE state='connecting' AND pair_until>$1) >= $4) OR
+ count(*) FILTER (WHERE `+activeTrials+`) >= $5
+ FROM overline.community_contributors`, now, applicationCapacity, connecting, tentativeCapacity, trialCapacity).Scan(&full)
 	return full, err
 }
 
-func (p *Pilot) beginApplication(ctx context.Context, tx pgx.Tx, user, locatorValue string, now int64) error {
+func trialCapacityReached(ctx context.Context, tx pgx.Tx, now int64) (bool, error) {
+	var full bool
+	err := tx.QueryRow(ctx, `SELECT count(*) >= $2 FROM overline.community_contributors WHERE `+activeTrials,
+		now, trialCapacity).Scan(&full)
+	return full, err
+}
+
+func (p *Pilot) beginApplication(ctx context.Context, tx pgx.Tx, user, locatorValue string, now int64, wantsOngoing bool) error {
 	if _, ok := decode(locatorValue, 32); !ok {
 		return ErrInput
 	}
@@ -105,11 +115,11 @@ func (p *Pilot) beginApplication(ctx context.Context, tx pgx.Tx, user, locatorVa
 	} else if full {
 		return ErrApplicationsCapacity
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO overline.community_contributors(user_id,locator_hash,state,created,pair_until,trial_ends)
- SELECT $1,$2,'connecting',$3,$4,$5
+	tag, err := tx.Exec(ctx, `INSERT INTO overline.community_contributors(user_id,locator_hash,state,created,pair_until,trial_ends,want_ongoing)
+ SELECT $1,$2,'connecting',$3,$4,$5,$7
  WHERE NOT EXISTS (SELECT 1 FROM overline.community_host WHERE locator=$6)
  AND NOT EXISTS (SELECT 1 FROM overline.community_contributor_declines WHERE user_id=$1 AND expires>$3)
- ON CONFLICT DO NOTHING`, user, hash, now, min(now+pairWindow, until), now+trialWindow-pairWindow, locatorValue)
+ ON CONFLICT DO NOTHING`, user, hash, now, min(now+pairWindow, until), now+trialWindow-pairWindow, locatorValue, wantsOngoing)
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrTransition
 	}

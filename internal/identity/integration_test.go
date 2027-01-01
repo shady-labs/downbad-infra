@@ -500,6 +500,19 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 	request(ownerToken, "/app/auth/workspace/select", object{"slug": owner}, 200)
 	request(ownerToken, "/admin", nil, 204)
 	request(userToken, "/admin/overview", nil, 403)
+	t.Run("community offer authorization", func(t *testing.T) {
+		const offers, adminOffers = "/app/api/community-offers", "/admin/community-offers"
+		view := object{"action": "view", "id": uuid.NewString()}
+		request("", offers, view, 401)
+		request(userToken, offers, view, 404)
+		request(userToken, adminOffers, nil, 403)
+		if parse(request(ownerToken, adminOffers, nil, 200))["probes"] == nil {
+			t.Fatal("missing administrator offer list")
+		}
+		origin = "https://foreign.example"
+		request(userToken, offers, view, 403)
+		origin = brand.Public
+	})
 	t.Run("community applications", func(t *testing.T) {
 		const application, queue = "/app/api/community-probes", "/admin/community-applications"
 		t.Setenv("P95_COMMUNITY_APPLICATIONS_OPEN", "")

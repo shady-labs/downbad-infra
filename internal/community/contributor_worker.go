@@ -36,7 +36,7 @@ func (p *Pilot) pairContributor(ctx context.Context, req request) (response, err
 
 func pairedContributor(ctx context.Context, row func(context.Context, string, ...any) pgx.Row, device string, now int64) (response, error) {
 	var active bool
-	err := row(ctx, `SELECT (c.ongoing OR c.trial_ends>$2) AND NOT u.suspended
+	err := row(ctx, `SELECT (c.ongoing OR c.trial_ends>$2 OR c.review_state<>'legacy' AND c.trial_ends>$2-86400) AND NOT u.suspended
  FROM overline.community_contributors c JOIN overline.app_users u ON u.id=c.user_id WHERE c.device=$1`, device, now).Scan(&active)
 	if err == nil {
 		if !active {
@@ -62,11 +62,12 @@ func (p *Pilot) bindContributor(ctx context.Context, device string, hash []byte)
 			return err
 		}
 		tag, err := tx.Exec(ctx, `UPDATE overline.community_contributors c
- SET device=$2,state='pending',locator_hash=NULL FROM overline.app_users u
+ SET device=$2,state='pending',locator_hash=NULL,review_state='trial',trial_started=$1,trial_ends=$5 FROM overline.app_users u
  WHERE c.locator_hash=$3 AND c.state='connecting' AND c.pair_until>$1 AND c.user_id=u.id AND NOT u.suspended
  AND NOT EXISTS (SELECT 1 FROM overline.community_host WHERE device=$2)
- AND (SELECT count(*) FROM overline.community_contributors WHERE `+activeReviews+`) < $4`,
-			now, device, hash, applicationCapacity)
+ AND (SELECT count(*) FROM overline.community_contributors WHERE `+activeReviews+`) < $4
+ AND (SELECT count(*) FROM overline.community_contributors WHERE `+activeTrials+`) < $6`,
+			now, device, hash, applicationCapacity, now+trialWindow, trialCapacity)
 		if err != nil {
 			return err
 		}
@@ -81,7 +82,7 @@ func (p *Pilot) bindContributor(ctx context.Context, device string, hash []byte)
 func (p *Pilot) serveContributor(ctx context.Context, path string, req request) (response, error) {
 	// Even beta-capable workers receive only first-party assignments.
 	switch path {
-	case "mode", "poll", "beta-poll", "result":
+	case "mode", "trial-reopen", "poll", "beta-poll", "result":
 	default:
 		return status(403), nil
 	}
@@ -110,6 +111,7 @@ func (p *Pilot) serveContributor(ctx context.Context, path string, req request) 
 			}
 		}
 		c, err := readContributor(tx.QueryRow(ctx, contributors+" WHERE c.id=$1::uuid AND c.device=$2 FOR UPDATE OF c", id, req.Device))
+		now = p.now().Unix()
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && c.phase(now) == "expired" {
 			out = status(410)
 			return nil
@@ -117,11 +119,22 @@ func (p *Pilot) serveContributor(ctx context.Context, path string, req request) 
 		if err != nil {
 			return err
 		}
+		if req.At < now-30 || req.At > now+30 {
+			out = status(409)
+			return nil
+		}
 		switch {
 		case path == "mode":
 			out, err = p.issue(hostingMode{1, "mode", req.Device, req.Nonce, now, c.Ongoing && !p.contributorsDisabled})
 			return err
-		case c.State != "running" || p.contributorsDisabled:
+		case path == "trial-reopen":
+			if p.contributorsDisabled || c.phase(now) != "trial" && !(c.Ongoing && c.phase(now) == "running") {
+				out = status(204)
+				return nil
+			}
+			out, err = p.issue(hostingMode{1, "trial-reopen", req.Device, req.Nonce, now, c.Ongoing})
+			return err
+		case !c.mayMeasure(now) || p.contributorsDisabled:
 			out = status(204)
 			if path == "result" {
 				out = status(409)
@@ -130,7 +143,8 @@ func (p *Pilot) serveContributor(ctx context.Context, path string, req request) 
 		case path == "result":
 			out, err = saveContributorResult(ctx, tx, c, req, now)
 			return err
-		case now < c.next || now < next || req.At <= c.lastPoll || !c.Ongoing && now+lifetime >= c.TrialEnds:
+		case now < c.next || now < next || req.At <= c.lastPoll || !c.Ongoing &&
+			(now+lifetime >= c.TrialEnds || c.trialAttempts >= trialWindow/contributorInterval):
 			out = status(204)
 			return nil
 		default:
@@ -146,7 +160,9 @@ func (p *Pilot) issueContributor(ctx context.Context, tx pgx.Tx, c contributor, 
 	if _, err := tx.Exec(ctx, "UPDATE overline.community_contributor_gate SET next_at=$1 WHERE slot", now+60); err != nil {
 		return response{}, err
 	}
-	if _, err := tx.Exec(ctx, "UPDATE overline.community_contributors SET next_at=$1,last_poll=$2 WHERE id=$3::uuid", now+300, req.At, c.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE overline.community_contributors SET next_at=$1,last_poll=$2,
+ trial_attempts=trial_attempts+CASE WHEN review_state='trial' THEN 1 ELSE 0 END WHERE id=$3::uuid`,
+		now+contributorInterval, req.At, c.ID); err != nil {
 		return response{}, err
 	}
 	if _, err := tx.Exec(ctx, "INSERT INTO overline.community_contributor_jobs(id,contributor,issued)VALUES($1,$2::uuid,$3)", job.ID, c.ID, now); err != nil {
@@ -164,6 +180,12 @@ func saveContributorResult(ctx context.Context, tx pgx.Tx, c contributor, req re
 	}
 	if tag.RowsAffected() != 1 {
 		return status(409), nil
+	}
+	if c.reviewState == "trial" && req.Limit > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE overline.community_contributors
+ SET trial_reserved_kib=GREATEST(trial_reserved_kib,$2) WHERE id=$1::uuid`, c.ID, req.Reserved); err != nil {
+			return response{}, err
+		}
 	}
 	return status(204), nil
 }

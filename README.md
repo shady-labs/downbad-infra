@@ -18,9 +18,9 @@
 
 **Managed monitor regions** · [Configure Auto, pin a primary or compare selected locations](docs/http-locations.md). Primary checks own alerts. Secondary history stays scoped to the observed source.
 
-**Community probes** · [Volunteer onboarding and review](docs/community-contributors.md) pairs one signed device per account for private first-party health diagnostics. Applications start closed. A signed proof claims a review slot, and God Mode can approve, decline or revoke contributions. The [launch runbook](docs/community-launch.md) covers the invited rehearsal and public rollout.
+**Community probes** · [Volunteer onboarding and review](docs/community-contributors.md) pairs one signed device per account for a 24-hour first-party trial. God Mode reviews the trial before approving ongoing hosting. Applications start closed. The [launch runbook](docs/community-launch.md) covers the invited rehearsal and public rollout.
 
-**Delhi customer beta** · [Opt-in setup and operator runbook](docs/delhi-customer-beta.md). Confirm an offer in God Mode to email the paired host a review link. The pilot page shows recovery instructions for their probe’s operating system. Dispatch starts closed. The existing pilot keeps its first-party health check.
+**Delhi customer beta** · [Opt-in setup and operator runbook](docs/delhi-customer-beta.md). God Mode sends a distinct review link to the linked host’s verified email. Sign-in returns the host to the exact offer. Dispatch starts closed.
 
 **Regional packaging** · Run `sh scripts/package-probe.sh bom1` or `sh scripts/package-probe.sh sin1` from the repository root. Each build prints its own directory under `TMPDIR` (default `/tmp`). Deploy only that directory to the matching [regional project](docs/http-locations.md).
 

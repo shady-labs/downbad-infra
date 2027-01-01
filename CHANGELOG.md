@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Start bounded public probe trials after verified pairing, review the outcome
+  in God Mode, and issue account-bound customer offer links after approval.
 - Queue a private review email when a platform admin confirms a Delhi scope offer or emails the current pending offer. Keep approval device-bound and customer dispatch closed.
 - Link to recovery instructions for the paired probe’s operating system in Delhi offer emails.
 

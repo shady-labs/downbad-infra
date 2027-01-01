@@ -168,9 +168,18 @@ func (s slot) changeCustomer(ctx context.Context, tx pgx.Tx, now int64, cmd admi
 		if _, valid := decode(s.device, 32); !valid {
 			return ErrTransition
 		}
+		var accountOfferPending bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM overline.community_customer_offers
+ WHERE probe='pilot' AND device=$1 AND project_revision=$2::uuid AND state='pending' AND expires>$3)`,
+			s.device, current.Revision, now).Scan(&accountOfferPending); err != nil {
+			return err
+		}
+		if accountOfferPending {
+			return ErrTransition
+		}
 		if cmd.Action == "offer-customer-scope" {
 			tag, err := tx.Exec(ctx, `INSERT INTO overline.community_customer_consent(slot,device,state) VALUES(true,$1,'pending')
- ON CONFLICT(slot) DO UPDATE SET device=excluded.device,state='pending',revision=gen_random_uuid()
+ ON CONFLICT(slot) DO UPDATE SET device=excluded.device,state='pending',revision=gen_random_uuid(),account_offer_id=NULL
  WHERE overline.community_customer_consent.state IN ('declined','withdrawn')`, s.device)
 			if err != nil {
 				return err
@@ -196,7 +205,13 @@ func (s slot) changeCustomer(ctx context.Context, tx pgx.Tx, now int64, cmd admi
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() != 1 {
+		offers, err := tx.Exec(ctx, `UPDATE overline.community_customer_offers SET state='withdrawn',decided_at=$2,
+ delivery_state=CASE WHEN delivery_state='queued' THEN 'cancelled' ELSE delivery_state END,
+ address=NULL,lease=NULL,lease_until=NULL WHERE probe='pilot' AND device=$1 AND state IN ('pending','accepted')`, s.device, now)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 && offers.RowsAffected() == 0 {
 			return ErrTransition
 		}
 		if _, err = tx.Exec(ctx, "DELETE FROM overline.community_customer_jobs"); err != nil {
@@ -207,7 +222,7 @@ func (s slot) changeCustomer(ctx context.Context, tx pgx.Tx, now int64, cmd admi
 	return err
 }
 
-func (s slot) updateCustomerConsent(ctx context.Context, tx pgx.Tx, action string, req consent) (bool, error) {
+func (s slot) updateCustomerConsent(ctx context.Context, tx pgx.Tx, now int64, action string, req consent) (bool, error) {
 	if !s.ongoing() || s.state != "active" && s.state != "paused" {
 		return false, nil
 	}
@@ -228,6 +243,10 @@ func (s slot) updateCustomerConsent(ctx context.Context, tx pgx.Tx, action strin
 	}
 	if after == "withdrawn" {
 		if _, err = tx.Exec(ctx, "DELETE FROM overline.community_customer_jobs"); err != nil {
+			return false, err
+		}
+		if _, err = tx.Exec(ctx, `UPDATE overline.community_customer_offers SET state='withdrawn',decided_at=$2
+ WHERE probe='pilot' AND pilot_consent_revision=$1::uuid AND state='accepted'`, req.CustomerRevision, now); err != nil {
 			return false, err
 		}
 	}

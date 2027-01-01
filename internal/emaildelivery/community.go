@@ -12,7 +12,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const communityReview = "community-review"
+const (
+	communityReview = "community-review"
+	communityOffer  = "community-offer"
+)
 
 const pendingReview = `SELECT c.revision FROM overline.community_customer_consent c
  JOIN overline.community_customer_project p USING (slot)
@@ -98,10 +101,20 @@ func (s *Sender) ClaimCommunityReview(ctx context.Context, db *pgxpool.Pool, now
 
 func (j CommunityReviewJob) Run(ctx context.Context, now func() time.Time) error {
 	d := j.delivery
+	validQuery := `SELECT EXISTS (SELECT 1 FROM overline.community_review_email
+ WHERE slot AND state='queued' AND id=$2::uuid AND lease=$3 AND lease_until>$1 AND revision IN (` + pendingReview + `))`
+	finishQuery := `UPDATE overline.community_review_email SET state=$3,due=$4,
+ address=CASE WHEN $3='queued' THEN address END,lease=NULL,lease_until=NULL
+ WHERE slot AND id=$1::uuid AND lease=$2 AND state='queued'`
+	if d.event == communityOffer {
+		validQuery = `SELECT EXISTS (SELECT 1 FROM overline.community_customer_offers
+ WHERE delivery_id=$2::uuid AND delivery_state='queued' AND lease=$3 AND lease_until>$1 AND id IN (` + pendingOfferMail + `))`
+		finishQuery = `UPDATE overline.community_customer_offers SET delivery_state=$3,due=$4,
+ address=CASE WHEN $3='queued' THEN address END,lease=NULL,lease_until=NULL
+ WHERE delivery_id=$1::uuid AND lease=$2 AND delivery_state='queued'`
+	}
 	var valid bool
-	err := j.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM overline.community_review_email
- WHERE slot AND state='queued' AND id=$2::uuid AND lease=$3 AND lease_until>$1 AND revision IN (`+pendingReview+`))`,
-		now().UnixMilli(), d.id, d.lease).Scan(&valid)
+	err := j.db.QueryRow(ctx, validQuery, now().UnixMilli(), d.id, d.lease).Scan(&valid)
 	if err != nil || !valid {
 		return err
 	}
@@ -116,8 +129,6 @@ func (j CommunityReviewJob) Run(ctx context.Context, now func() time.Time) error
 			state = "queued"
 		}
 	}
-	_, err = j.db.Exec(ctx, `UPDATE overline.community_review_email SET state=$3,due=$4,
- address=CASE WHEN $3='queued' THEN address END,lease=NULL,lease_until=NULL
- WHERE slot AND id=$1::uuid AND lease=$2 AND state='queued'`, d.id, d.lease, state, due.UnixMilli())
+	_, err = j.db.Exec(ctx, finishQuery, d.id, d.lease, state, due.UnixMilli())
 	return err
 }

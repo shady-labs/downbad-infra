@@ -2,6 +2,10 @@
 
 ## Current priorities and pending decisions
 
+**1 Jan 2027 UTC** · [Public probe trials and unique offers #223](https://github.com/shady-labs/downbad-infra/issues/223). Migration 057 adds trial review state and summary counters. Migration 058 adds account-bound offers and one-time pilot account linking. The API emits a signed trial-reopen grant for an eligible retest or approved ongoing device. God Mode delivers an offer to the verified account email. Existing pilot reviews and consent stay compatible.
+
+- Release order is API and migrations, verified signed probe releases, then web. Keep public intake and customer dispatch closed. Use [first-party trial controls](docs/community-contributors.md) for capacity, pause and rollback. The customer launch decision stays in [#209](https://github.com/shady-labs/downbad-infra/issues/209).
+
 **1 Jan 2027 UTC** · Delhi review email opens the pilot controls for recovery instructions matching the paired host’s operating system. The saved consent, pairing and dispatch gate are independent of email copy. Verify the link and copy with `go test ./internal/emaildelivery -run TestCommunityReviewEmail`. No new migration or probe release.
 
 **1 Jan 2027 UTC** · Delhi review email for [#209](https://github.com/shady-labs/downbad-infra/issues/209). Migration 056 adds a private, one-off delivery for the current offer. Confirm and email the host in the same admin transaction, or send once for an eligible pending offer. The URL opens the fixed pilot page. Review still requires the paired browser session or signed device proof. Keep customer dispatch off.
