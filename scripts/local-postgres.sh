@@ -78,8 +78,29 @@ for name in GOCACHE GOMODCACHE; do
   if [[ -n ${!name:-} ]]; then localenv+=("$name=${!name}"); fi
 done
 "${localenv[@]}" go test -count=1 ./cmd/build -run '^TestLedger$'
+# No email leaves this machine, so this helper makes a one-time sign-in (or
+# sign-up) link in this disposable database and prints it to the terminal.
+# It never reaches the API log.
+cat > "$tmp/sign-in" <<HELPER
+#!/usr/bin/env bash
+set -euo pipefail
+email=\$(printf %s "\${1:-}" | tr '[:upper:]' '[:lower:]')
+[[ \$email =~ ^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}\$ ]] || { echo 'Usage: sign-in you@example.test' >&2; exit 1; }
+token=\$(openssl rand -base64 48 | tr '+/' '-_' | tr -d '=\n' | cut -c1-43)
+hash=\$(printf %s "\$token" | openssl dgst -sha256 -r | cut -d' ' -f1)
+"$pgbin/psql" -Xq -v ON_ERROR_STOP=1 -h "$tmp" -p "$port" -U postgres -d cockblock_go_test \
+  -v email="\$email" -v hash="\$hash" <<'SQL'
+INSERT INTO overline.email_sign_in_links(purpose,email,user_id,client_hash,created,expires,token_hash,delivery_state,delivery_due)
+SELECT CASE WHEN e.user_id IS NULL THEN 'sign-up' ELSE 'sign-in' END,:'email',e.user_id,'local',t.now_ms,t.now_ms+900000,:'hash','accepted',t.now_ms
+FROM (SELECT (extract(epoch FROM now())*1000)::bigint AS now_ms) t
+LEFT JOIN overline.app_emails e ON e.email=:'email';
+SQL
+echo "http://localhost:3000/app#email-sign-in=\$token"
+HELPER
+chmod 700 "$tmp/sign-in"
 echo "Fresh local database ready. API: http://localhost:$apiport · Web: http://localhost:3000"
 echo 'Ctrl-C stops the process and deletes this disposable database. No email provider is configured.'
+echo "Sign in locally: run $tmp/sign-in you@example.test for a one-time link."
 if (( $# == 0 )); then
   "${localenv[@]}" go build -o "$tmp/api" .
   set -- "$tmp/api"

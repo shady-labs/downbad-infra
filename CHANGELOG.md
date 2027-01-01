@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Create and rename projects inside an organization, rename the organization, and create new organizations (5 owned per person, 10 projects each). New projects open for every owner and admin. Migration 054 widens the history actions. The local database script prints a helper that makes one-time sign-in links, since no email leaves a local machine.
+
 - Sign in or create an account with GitHub through a separate OAuth App that requests no scopes. Existing accounts connect GitHub while signed in; accounts are never matched by email and the access token is never stored. Administrator access still requires a passkey session. Migration 053 is additive.
 
 - Sign in or create an account with a one-time email link as an alternative to a passkey. Accounts add one verified sign-in email; the request answers the same for every address, links work once for 15 minutes and only their digest is stored. Administrator access still requires a passkey session. Migration 052 is additive.

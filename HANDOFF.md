@@ -2,6 +2,13 @@
 
 ## Current priorities and pending decisions
 
+**1 Jan 2027 UTC** · Workspaces with several projects for the [organizations epic](https://github.com/shady-labs/downbad-interface/issues/173), API half. The dashboard renames organization to workspace and workspace to project; the wire names stay. The web half follows in shady-labs/downbad-interface after this deploys.
+
+- Scope: `POST /app/api/organization/projects`, `PATCH /app/api/organization/projects/{slug}`, `PATCH /app/api/organization` and `POST /app/api/organizations` ([README](README.md#projects-and-new-organizations)). Limits: 5 owned organizations per person, 10 projects per organization. Migration 054 only widens the history action check. `scripts/local-postgres.sh` writes a `sign-in` helper that prints a one-time link for the disposable database; links still never reach the API log.
+- Checks: TestWorkspaceProjects and TestOrganizations against disposable PostgreSQL.
+- Compatibility: older dashboards ignore the new routes. Their history list shows an empty line for the two new actions until the web half ships.
+- Rollback: revert; migration 054 can stay. Projects created meanwhile remain ordinary projects.
+
 **1 Jan 2027 UTC** · GitHub sign-in, API half. The web half is shady-labs/downbad-interface `feat/github-sign-in`, released after this API. GitHub becomes a third sign-in method from a separate OAuth App with no scopes, unrelated to the import GitHub App.
 
 - Scope: migration 053 widens `app_sessions.method` and `app_challenges.kind` and adds `app_github_accounts` (one GitHub ID per account). New routes `POST /app/auth/github/{start,finish,create,unlink}`; sessions report `githubSignIn` and `user.github`. The access token is used once to read the ID and login and is never stored. Accounts are never matched by email. Platform admin access still requires a passkey session. See the [README section](README.md#github-sign-in).
