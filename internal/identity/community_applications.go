@@ -35,7 +35,7 @@ func (h *handler) communityApplication(w http.ResponseWriter, r *http.Request, t
 			return err
 		}
 	}
-	body := pilot.ApplicationStatus(false)
+	body := pilot.ApplicationStatus("")
 	if token != "" {
 		err = pgx.BeginFunc(r.Context(), h.pool, func(tx pgx.Tx) error {
 			var user string
@@ -71,6 +71,8 @@ func communityApplicationError(err error) error {
 		return fail(400, "Check the probe details and try again.")
 	case errors.Is(err, community.ErrApplicationsClosed):
 		return fail(409, "Community probe applications are closed.")
+	case errors.Is(err, community.ErrApplicationsCapacity):
+		return fail(429, "Community probe applications are at capacity. Try again later.")
 	case errors.Is(err, community.ErrTransition):
 		return fail(409, "This probe action is unavailable. Refresh and try again.")
 	default:

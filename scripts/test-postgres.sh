@@ -113,6 +113,8 @@ DO $$ BEGIN
  THEN RAISE EXCEPTION 'pilot bootstrap expanded community permissions'; END IF;
  IF has_table_privilege('overline_runtime','overline.community_contributor_gate','INSERT,DELETE')
  THEN RAISE EXCEPTION 'pilot bootstrap expanded contributor budget permissions'; END IF;
+ IF has_table_privilege('overline_runtime','overline.community_contributor_declines','UPDATE')
+ THEN RAISE EXCEPTION 'pilot bootstrap expanded contributor decline permissions'; END IF;
  IF has_table_privilege('overline_runtime','overline.website_observations','UPDATE,DELETE') OR
     has_table_privilege('overline_runtime','overline.security_baselines','UPDATE,DELETE') OR
     has_table_privilege('overline_runtime','overline.security_notification_routes','UPDATE') OR

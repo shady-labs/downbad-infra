@@ -42,6 +42,7 @@ type Pilot struct {
 	now                                    func() time.Time
 	lookupTXT                              func(context.Context, string) ([]string, error)
 	applicationsOpen, contributorsDisabled bool
+	invited                                invitedTrial
 }
 
 func New(pool *pgxpool.Pool) *Pilot {
@@ -49,6 +50,7 @@ func New(pool *pgxpool.Pool) *Pilot {
 		pool: pool, now: time.Now,
 		applicationsOpen:     os.Getenv("P95_COMMUNITY_APPLICATIONS_OPEN") == "1",
 		contributorsDisabled: os.Getenv("P95_COMMUNITY_APPLICATIONS_DISABLED") == "1",
+		invited:              readInvitedTrial(os.Getenv("P95_COMMUNITY_INVITED_ACCOUNT_IDS"), os.Getenv("P95_COMMUNITY_INVITE_UNTIL"), time.Now()),
 	}
 	if seed, ok := decode(os.Getenv("P95_COMMUNITY_SIGNING_SEED"), ed25519.SeedSize); ok && os.Getenv("VERCEL_ENV") != "preview" {
 		p.key = ed25519.NewKeyFromSeed(seed)

@@ -14,7 +14,10 @@ const (
 	applicationCapacity = 25
 )
 
-var ErrApplicationsClosed = errors.New("community applications closed")
+var (
+	ErrApplicationsClosed   = errors.New("community applications closed")
+	ErrApplicationsCapacity = errors.New("community applications at capacity")
+)
 
 type ContributorView struct {
 	ID               string `json:"id,omitempty"`
@@ -25,6 +28,7 @@ type ContributorView struct {
 	Ongoing          bool   `json:"ongoing,omitempty"`
 	WantsOngoing     bool   `json:"wantsOngoing,omitempty"`
 	ApplicationsOpen bool   `json:"applicationsOpen"`
+	AtCapacity       bool   `json:"atCapacity,omitempty"`
 	SignedIn         bool   `json:"signedIn"`
 }
 
@@ -52,10 +56,9 @@ func (c contributor) phase(now int64) string {
 	return c.State
 }
 
-func (p *Pilot) ApplicationStatus(signedIn bool) ContributorView {
+func (p *Pilot) ApplicationStatus(user string) ContributorView {
 	return ContributorView{
-		State: "none", ApplicationsOpen: p.applicationsOpen && !p.contributorsDisabled && len(p.key) > 0,
-		SignedIn: signedIn,
+		State: "none", ApplicationsOpen: p.admissionUntil(user, p.now().Unix()) != 0, SignedIn: user != "",
 	}
 }
 
@@ -79,6 +82,10 @@ func contributorGate(ctx context.Context, tx pgx.Tx) (int64, error) {
 func pruneContributors(ctx context.Context, tx pgx.Tx, now int64) error {
 	_, err := tx.Exec(ctx, `DELETE FROM overline.community_contributors
  WHERE (state='connecting' AND pair_until<=$1) OR (NOT ongoing AND trial_ends<=$1-86400)`, now)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "DELETE FROM overline.community_contributor_declines WHERE expires<=$1", now)
 	return err
 }
 
@@ -92,7 +99,7 @@ type applicationCommand struct {
 // It exposes no account ID, pairing locator, device key or network address.
 func (p *Pilot) Application(ctx context.Context, tx pgx.Tx, user string, raw []byte) (ContributorView, error) {
 	var cmd applicationCommand
-	v := p.ApplicationStatus(true)
+	v := p.ApplicationStatus(user)
 	if raw != nil && (!strict(raw, &cmd) || cmd.Action == "" ||
 		cmd.Action == "connect" && cmd.ID != "" ||
 		cmd.Action != "connect" && (cmd.Locator != "" || cmd.ID == "")) {
@@ -100,37 +107,8 @@ func (p *Pilot) Application(ctx context.Context, tx pgx.Tx, user string, raw []b
 	}
 	now := p.now().Unix()
 	if cmd.Action == "connect" {
-		if _, ok := decode(cmd.Locator, 32); !ok {
-			return v, ErrInput
-		}
-		if !v.ApplicationsOpen {
-			return v, ErrApplicationsClosed
-		}
-		if _, err := contributorGate(ctx, tx); err != nil {
+		if err := p.beginApplication(ctx, tx, user, cmd.Locator, now); err != nil {
 			return v, err
-		}
-		if err := pruneContributors(ctx, tx, now); err != nil {
-			return v, err
-		}
-		tag, err := tx.Exec(ctx, `INSERT INTO overline.community_contributors(user_id,locator_hash,state,created,pair_until,trial_ends)
- SELECT $1,$2,'connecting',$3,$4,$5
- WHERE (SELECT count(*) FROM overline.community_contributors)<$6
- AND NOT EXISTS (SELECT 1 FROM overline.community_host WHERE locator=$7)
- ON CONFLICT DO NOTHING`, user, digest(cmd.Locator), now, now+pairWindow, now+trialWindow-pairWindow, applicationCapacity, cmd.Locator)
-		if err != nil {
-			return v, err
-		}
-		if tag.RowsAffected() != 1 {
-			// Retry the same submission after a lost response without extending it.
-			var same bool
-			err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM overline.community_contributors
- WHERE user_id=$1 AND locator_hash=$2 AND pair_until>$3)`, user, digest(cmd.Locator), now).Scan(&same)
-			if err != nil {
-				return v, err
-			}
-			if !same {
-				return v, ErrTransition
-			}
 		}
 	}
 	query := contributors + " WHERE c.user_id=$1"
@@ -139,7 +117,7 @@ func (p *Pilot) Application(ctx context.Context, tx pgx.Tx, user string, raw []b
 	}
 	c, err := readContributor(tx.QueryRow(ctx, query, user))
 	if errors.Is(err, pgx.ErrNoRows) && (cmd.Action == "" || cmd.Action == "remove") {
-		return v, nil
+		return unpairedApplication(ctx, tx, v, user, cmd, now)
 	}
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -178,10 +156,36 @@ func (p *Pilot) Application(ctx context.Context, tx pgx.Tx, user string, raw []b
 	default:
 		return v, ErrInput
 	}
-	if err != nil || c.phase(now) == "none" {
+	if err != nil {
 		return v, err
+	}
+	if c.phase(now) == "none" {
+		return unpairedApplication(ctx, tx, v, user, cmd, now)
 	}
 	out, err := contributorActivity(ctx, tx, c, now)
 	out.ApplicationsOpen, out.SignedIn = v.ApplicationsOpen, v.SignedIn
+	if err == nil && out.State == "connecting" {
+		out.AtCapacity, err = applicationCapacityReached(ctx, tx, now, true)
+	}
 	return out, err
+}
+
+func unpairedApplication(ctx context.Context, tx pgx.Tx, view ContributorView, user string, cmd applicationCommand, now int64) (ContributorView, error) {
+	var id string
+	err := tx.QueryRow(ctx, "SELECT id::text FROM overline.community_contributor_declines WHERE user_id=$1 AND expires>$2", user, now).Scan(&id)
+	switch {
+	case err == nil && cmd.Action == "remove":
+		if id != cmd.ID {
+			return view, ErrTransition
+		}
+		_, err = tx.Exec(ctx, "DELETE FROM overline.community_contributor_declines WHERE user_id=$1 AND id=$2::uuid", user, id)
+	case err == nil:
+		view.State, view.ID = "declined", id
+	case errors.Is(err, pgx.ErrNoRows):
+		err = nil
+		if view.ApplicationsOpen {
+			view.AtCapacity, err = applicationCapacityReached(ctx, tx, now, false)
+		}
+	}
+	return view, err
 }

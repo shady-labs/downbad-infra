@@ -531,6 +531,27 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
  AND detail='' AND decision='allow'`, owner, id).Scan(&count); err != nil || count != 2 {
 			t.Fatal("review did not record both administrator actions", err)
 		}
+		declined := uuid.NewString()
+		exec(`INSERT INTO overline.community_contributors(id,user_id,device,state,created,pair_until,trial_ends)
+ VALUES($1,$2,$3,'pending',$4,$4,$4::bigint+3600)`, declined, subject, opaque(), time.Now().Unix())
+		request(userToken, queue, object{"action": "decline", "id": declined}, 403)
+		request(ownerToken, queue, object{"action": "decline", "id": declined}, 200)
+		if read := parse(request(userToken, application, nil, 200)); read["state"] != "declined" || read["id"] != declined || read["device"] != nil {
+			t.Fatal("invalid private decline response")
+		}
+		if err := admin.QueryRow(ctx, `SELECT count(*) FROM overline.admin_audit
+ WHERE actor=$1 AND target=$2 AND action='community application decline' AND detail='' AND decision='allow'`, owner, declined).
+			Scan(&count); err != nil || count != 1 {
+			t.Fatal("decline was not audited", err)
+		}
+		request(ownerToken, application, object{"action": "remove", "id": declined}, 200)
+		if read := parse(request(userToken, application, nil, 200)); read["state"] != "declined" {
+			t.Fatal("another account changed the decline notice")
+		}
+		request(userToken, application, object{"action": "remove", "id": declined}, 200)
+		if read := parse(request(userToken, application, nil, 200)); read["state"] != "none" {
+			t.Fatal("notice remained after removal")
+		}
 	})
 	const pilotPath = "/admin/community"
 	request("", pilotPath, nil, 401)
