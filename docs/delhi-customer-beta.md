@@ -18,17 +18,26 @@ The existing pairing can continue the first-party health check.
    by unpadded base64url SHA-256 of the UTF-8 project slug, a newline and the
    exact endpoint. The API checks this proof before admission. Reverify in
    seven days. A different destination needs new admission and host consent.
-3. Offer the exact destination from God Mode. The volunteer reviews in their
-   existing pilot session or runs the verified `review-customer-scope` command
-   on the paired PC. The five-minute link creates a separate 15-minute review
-   session. Approve or decline the destination, workload and local stop
-   controls. A download or renewed session does not authorize customer work.
+3. Enter the paired host's email in God Mode and choose **Confirm and email
+   host**. For an existing pending offer, choose **Send review email**. The
+   email opens [pilot controls](https://pninefive.xyz/delhi/pilot) and contains
+   instructions for an expired browser session. It carries no pairing code or
+   signed device claim. The volunteer reviews in their existing pilot session
+   or runs the verified `review-customer-scope` command on the paired PC. The
+   five-minute device link creates a separate 15-minute review session.
+   Approve or decline the destination, workload and local stop controls.
 4. After matched validation, independent review, host consent and the cohort
    decision, an operator can set `P95_COMMUNITY_CUSTOMER_BETA=1` on production
    only and redeploy. An admitted project owner opts in from Monitors and
    explicitly selects Delhi for the matching endpoint.
 
 ## Limits and stop
+
+One email delivery is queued per offer revision and audited with the admin
+action. The worker checks that the offer is still pending and admitted before
+sending, reuses the delivery key for retries, and clears the recipient after
+provider acceptance, failure or cancellation. Provider acceptance is the
+delivery status shown in God Mode. Customer dispatch is controlled separately.
 
 One enrolled monitor can receive up to two customer checks per hour. A job
 replaces one opportunity within the existing global five-minute floor.

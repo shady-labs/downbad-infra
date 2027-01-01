@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/shady-labs/cockblock-api/internal/emaildelivery"
 )
 
 // Only the authenticated platform-admin handler calls Admin, inside the same
@@ -18,9 +19,11 @@ type adminCommand struct {
 	Confirmed bool   `json:"confirmed"`
 	Workspace string `json:"workspace,omitempty"`
 	Endpoint  string `json:"endpoint,omitempty"`
+	Recipient string `json:"recipient,omitempty"`
 }
 
 var ErrInput = errors.New("invalid pilot command")
+var ErrReviewEmailUnavailable = errors.New("host review email unavailable")
 
 func (s slot) phase(now int64) string {
 	switch {
@@ -143,6 +146,22 @@ func (p *Pilot) Admin(ctx context.Context, tx pgx.Tx, raw []byte) (map[string]an
 	if !customerAdminAction(c.Action) && (c.Workspace != "" || c.Endpoint != "") {
 		return nil, "", ErrInput
 	}
+	mailReady := emaildelivery.Configured()
+	switch c.Action {
+	case "offer-customer-scope", "email-customer-scope":
+		if c.Recipient != "" || c.Action == "email-customer-scope" {
+			if !emaildelivery.CommunityReviewAddress(c.Recipient) {
+				return nil, "", ErrInput
+			}
+			if !mailReady {
+				return nil, "", ErrReviewEmailUnavailable
+			}
+		}
+	default:
+		if c.Recipient != "" {
+			return nil, "", ErrInput
+		}
+	}
 	s, err := lockSlot(ctx, tx)
 	if err != nil {
 		return nil, "", err
@@ -192,11 +211,20 @@ func (p *Pilot) Admin(ctx context.Context, tx pgx.Tx, raw []byte) (map[string]an
 		return nil, "", err
 	}
 	result["customerControls"], result["customerDispatchOpen"] = true, CustomerDispatchEnabled()
+	result["customerReviewEmailReady"] = mailReady
 	if project != nil {
 		result["customerProject"] = project
 	}
 	if v.CustomerScope != nil {
 		result["customerScope"] = v.CustomerScope
+		var state string
+		err := tx.QueryRow(ctx, "SELECT state FROM overline.community_review_email WHERE slot AND revision=$1::uuid", v.CustomerScope.Revision).Scan(&state)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, "", err
+		}
+		if err == nil {
+			result["customerReviewEmail"] = state
+		}
 	}
 	if code != "" {
 		result["invite"] = code

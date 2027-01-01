@@ -170,6 +170,17 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 		CTA:    "Manage alerts", Link: s.origin + "/app#alerts",
 	}
 	switch d.event {
+	case communityReview:
+		c.Title = "Review your Delhi probe offer"
+		c.Body = "A coordinator has offered an additional check for your paired pninefive probe. Open the pilot controls in the browser you used to pair it, review the endpoint and traffic limit, then accept or decline."
+		c.CTA = "Open pilot controls"
+		c.Link = brand.Public + "/delhi/pilot"
+		c.Details = []string{
+			"If your browser session expired, run the verified probe in the original paired account with review-customer-scope.",
+			`Windows PowerShell: .\pninefive-probe-windows-amd64.exe review-customer-scope`,
+			"Customer checks stay off. Your decision records consent for a future rollout.",
+		}
+		c.Note = "If you didn’t expect this offer, ignore this email."
 	case "verify":
 		c.Title = "Confirm email alerts"
 		c.Body = "To receive alerts from the " + c.Workspace + " workspace, open the request and select “Verify email”."
@@ -282,7 +293,7 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 		return content{}, fmt.Errorf("invalid email event")
 	}
 	account := d.event == "sign-in" || d.event == "sign-up" || d.event == "add-email"
-	if d.event != "verify" && d.event != "invite" && !account {
+	if d.event != "verify" && d.event != "invite" && d.event != communityReview && !account {
 		c.CTA += " · sign-in required"
 		c.Details = append(c.Details, d.data.Measurements...)
 	}

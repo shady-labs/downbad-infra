@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/shady-labs/cockblock-api/internal/emaildelivery"
 	"github.com/shady-labs/cockblock-api/internal/monitorapi"
 	"golang.org/x/net/publicsuffix"
 )
@@ -108,7 +109,7 @@ func readCustomerScope(ctx context.Context, tx pgx.Tx, device string) (*customer
 
 func customerAdminAction(action string) bool {
 	switch action {
-	case "admit-customer-project", "remove-customer-project", "offer-customer-scope", "disable-customer-scope":
+	case "admit-customer-project", "remove-customer-project", "offer-customer-scope", "email-customer-scope", "disable-customer-scope":
 		return true
 	}
 	return false
@@ -160,21 +161,32 @@ func (s slot) changeCustomer(ctx context.Context, tx pgx.Tx, now int64, cmd admi
 		if _, err = tx.Exec(ctx, "DELETE FROM overline.community_customer_project WHERE slot"); err != nil {
 			return err
 		}
-	case "offer-customer-scope":
+	case "offer-customer-scope", "email-customer-scope":
 		if !ready || !s.ongoing() || !s.enabled || s.heldFrom != "" || s.state != "active" && s.state != "paused" || current == nil || current.VerifiedUntil <= now || cmd.Workspace != "" || cmd.Endpoint != "" {
 			return ErrTransition
 		}
 		if _, valid := decode(s.device, 32); !valid {
 			return ErrTransition
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO overline.community_customer_consent(slot,device,state) VALUES(true,$1,'pending')
+		if cmd.Action == "offer-customer-scope" {
+			tag, err := tx.Exec(ctx, `INSERT INTO overline.community_customer_consent(slot,device,state) VALUES(true,$1,'pending')
  ON CONFLICT(slot) DO UPDATE SET device=excluded.device,state='pending',revision=gen_random_uuid()
  WHERE overline.community_customer_consent.state IN ('declined','withdrawn')`, s.device)
-		if err != nil {
-			return err
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return ErrTransition
+			}
 		}
-		if tag.RowsAffected() != 1 {
-			return ErrTransition
+		if cmd.Recipient != "" {
+			queued, err := emaildelivery.QueueCommunityReview(ctx, tx, cmd.Recipient, time.Unix(now, 0))
+			if err != nil {
+				return err
+			}
+			if !queued {
+				return ErrTransition
+			}
 		}
 	case "disable-customer-scope":
 		if cmd.Workspace != "" || cmd.Endpoint != "" {

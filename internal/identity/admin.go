@@ -144,7 +144,10 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 				return fail(409, "The pilot changed or is unavailable. Refresh and try again.")
 			}
 			if errors.Is(err, community.ErrInput) {
-				return fail(400, "Confirm the hosting terms and check the invitation settings.")
+				return fail(400, "Confirm the details and check the email or invitation settings.")
+			}
+			if errors.Is(err, community.ErrReviewEmailUnavailable) {
+				return fail(409, "Host review email is unavailable.")
 			}
 			if err == nil && action != "" {
 				err = actor.audit(ctx, tx, "community "+action, "Delhi pilot", "")

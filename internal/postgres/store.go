@@ -107,7 +107,7 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    has_column_privilege('overline.monitors','delhi_community','UPDATE') AND
    has_column_privilege('overline.community_host','review_session_hash','UPDATE') AND
    NOT EXISTS (
-     SELECT 1 FROM unnest(ARRAY['community_customer_project','community_customer_consent','community_customer_jobs']) AS t(name)
+     SELECT 1 FROM unnest(ARRAY['community_customer_project','community_customer_consent','community_customer_jobs','community_review_email']) AS t(name)
      CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS p(op)
      WHERE NOT has_table_privilege('overline.'||t.name,p.op)
    ) AND
