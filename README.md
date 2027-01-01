@@ -20,7 +20,7 @@
 
 **Community probes** · [Volunteer onboarding and review](docs/community-contributors.md) pairs one signed device per account for private first-party health diagnostics. Applications start closed. A signed proof claims a review slot, and God Mode can approve, decline or revoke contributions. The [launch runbook](docs/community-launch.md) covers the invited rehearsal and public rollout.
 
-**Delhi customer beta** · [Opt-in setup and operator runbook](docs/delhi-customer-beta.md). Dispatch starts closed. The existing pilot keeps its first-party health check.
+**Delhi customer beta** · [Opt-in setup and operator runbook](docs/delhi-customer-beta.md). Confirm an offer in God Mode with the paired host’s email to send review instructions. Dispatch starts closed. The existing pilot keeps its first-party health check.
 
 **Regional packaging** · Run `sh scripts/package-probe.sh bom1` or `sh scripts/package-probe.sh sin1` from the repository root. Each build prints its own directory under `TMPDIR` (default `/tmp`). Deploy only that directory to the matching [regional project](docs/http-locations.md).
 

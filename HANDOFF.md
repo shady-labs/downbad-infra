@@ -2,6 +2,10 @@
 
 ## Current priorities and pending decisions
 
+**1 Jan 2027 UTC** · Delhi review email for [#209](https://github.com/shady-labs/downbad-infra/issues/209). Migration 056 adds a private, one-off delivery for the current offer. Confirm and email the host in the same admin transaction, or send once for an eligible pending offer. The URL opens the fixed pilot page. Review still requires the paired browser session or signed device proof. Keep customer dispatch off.
+
+- Deploy API before web. Check migration preflight, the provider acceptance status, and the API and worker. Use disposable fixtures for retries and withdrawal. For rollback, restore web then API and retain migration 056. The current email offer and host consent are separate.
+
 **1 Jan 2027 UTC** · [Public Community Probes #211](https://github.com/shady-labs/downbad-interface/issues/211), API half. Tentative pairings expire under their own cap. The signed worker must claim one of 25 verified review slots, and at most five approved hosts can receive first-party work. Migration 055 records private decline notices for 48 hours. The temporary invited lane is scoped to exact existing account UUIDs and always expires. The signed worker protocol and old Delhi identity stay compatible.
 
 - [Admission and review](docs/community-contributors.md) covers configuration, caps, and rollback. [Launch runbook](docs/community-launch.md) tracks the matched trial and cohort evidence. Deploy the API before web and verify passive health and the closed public gate. Keep customer dispatch off.

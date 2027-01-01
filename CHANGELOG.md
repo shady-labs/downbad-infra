@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Queue a private review email when a platform admin confirms a Delhi scope offer or emails the current pending offer. Keep approval device-bound and customer dispatch closed.
+
 - Separate tentative community probe pairings from verified review capacity. Add expiring invited-account trials and audited decline notices. Preserve the first-party workload and closed public intake default.
 
 - Create and rename projects inside an organization, rename the organization, and create new organizations (5 owned per person, 10 projects each). New projects open for every owner and admin. Migration 054 widens the history actions. The local database script prints a helper that makes one-time sign-in links, since no email leaves a local machine.
