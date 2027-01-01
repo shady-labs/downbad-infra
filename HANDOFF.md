@@ -6,6 +6,7 @@
 
 - Release the API before web and verify exact revisions, worker health, primary cadence and capacity. Run disposable TLS PostgreSQL and prior API rollback before release. Record live evidence in the epic.
 - Disposable tests cover source isolation, old clients, opt-in comparisons, primary promotion, shared reservations and protected target replacement. The cost fixture adds one request and one diagnostic row per configured secondary, with no extra incident or alert writes. The durable limit remains 288 scheduled requests per remote region per day.
+- The monitor response fixtures expect additive location fields while checking the previous fields and outcomes exactly.
 - Restore web then API on regression. Retain additive schema and primary choices. The signed probe protocol stays compatible.
 
 **31 Dec 2026 UTC** · Widget machine specs, follow-up to [#210](https://github.com/shady-labs/downbad-infra/issues/210) (merged and live in #211). The web half is built in parallel against the same contract.

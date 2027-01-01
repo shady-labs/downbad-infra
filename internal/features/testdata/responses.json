@@ -36,7 +36,9 @@
     "target": "https://example.org/",
     "timeoutSeconds": 8,
     "region": "iad1",
-    "type": "http"
+    "type": "http",
+    "regionMode": "pinned",
+    "secondaryRegions": []
   },
   {
     "id": "$api"
@@ -55,7 +57,9 @@
     "target": "https://example.org/",
     "timeoutSeconds": 8,
     "region": "iad1",
-    "type": "http"
+    "type": "http",
+    "regionMode": "pinned",
+    "secondaryRegions": []
   },
   {
     "error": "This monitor is paused."
@@ -82,9 +86,11 @@
         "timeoutSeconds": 8,
         "region": "iad1",
         "type": "http",
-        "visibility": "private"
+        "visibility": "private",
+        "regionMode": "pinned"
       }
-    ]
+    ],
+    "regionalMonitoring": true
   },
   {
     "checkedAt": null,
@@ -100,7 +106,9 @@
     "target": "https://example.org/health",
     "timeoutSeconds": 8,
     "region": "iad1",
-    "type": "http"
+    "type": "http",
+    "regionMode": "pinned",
+    "secondaryRegions": []
   },
   {
     "checkedAt": null,
