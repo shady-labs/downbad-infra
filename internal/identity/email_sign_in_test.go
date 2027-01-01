@@ -75,15 +75,19 @@ func TestEmailSignInLifecycle(t *testing.T) {
 	defer func() {
 		cleanup, end := context.WithTimeout(context.Background(), 5*time.Second)
 		defer end()
-		for _, sql := range []string{
-			"DELETE FROM overline.email_sign_in_links WHERE email LIKE '%@'||$1",
-			"DELETE FROM overline.platform_admins WHERE user_id IN (SELECT id FROM overline.app_users WHERE handle LIKE $2||'%')",
-			"DELETE FROM overline.admin_audit WHERE actor IN (SELECT id FROM overline.app_users WHERE handle LIKE $2||'%')",
-			`WITH spaces AS (SELECT workspace FROM overline.app_members WHERE user_id IN (SELECT id FROM overline.app_users WHERE handle LIKE $2||'%')),
-   users AS (DELETE FROM overline.app_users WHERE handle LIKE $2||'%')
-   DELETE FROM overline.workspaces WHERE slug IN (SELECT workspace FROM spaces)`,
+		users := "SELECT id FROM overline.app_users WHERE handle LIKE $1::text||'%'"
+		for _, step := range []struct {
+			sql string
+			arg string
+		}{
+			{"DELETE FROM overline.email_sign_in_links WHERE email LIKE '%@'||$1::text", domain},
+			{"DELETE FROM overline.platform_admins WHERE user_id IN (" + users + ")", prefix},
+			{"DELETE FROM overline.admin_audit WHERE actor IN (" + users + ")", prefix},
+			{`WITH spaces AS (SELECT workspace FROM overline.app_members WHERE user_id IN (` + users + `)),
+   gone AS (DELETE FROM overline.app_users WHERE handle LIKE $1::text||'%')
+   DELETE FROM overline.workspaces WHERE slug IN (SELECT workspace FROM spaces)`, prefix},
 		} {
-			if _, err := admin.Exec(cleanup, sql, domain, prefix); err != nil {
+			if _, err := admin.Exec(cleanup, step.sql, step.arg); err != nil {
 				t.Error(err)
 			}
 		}
