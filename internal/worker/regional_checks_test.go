@@ -160,7 +160,9 @@ func TestManagedRegionalCost(t *testing.T) {
 	f := setup(t)
 	f.seed()
 	f.exec(`UPDATE overline.monitors SET period=300,website_enabled=false WHERE workspace=$1`)
-	f.now = f.now.Add(time.Minute)
+	// Keep the synthetic worker clock behind wall time. The subsequent
+	// previous-binary rehearsal uses the same runtime heartbeat ledger.
+	f.now = f.now.Add(-6 * time.Minute)
 	f.Worker.now = func() time.Time { return f.now }
 	f.Worker.email = nil
 	f.Worker.send = func(context.Context, outbox.Delivery) outbox.Result {

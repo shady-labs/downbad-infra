@@ -6,6 +6,7 @@
 
 - Release the API before web and verify exact revisions, worker health, primary cadence and capacity. Run disposable TLS PostgreSQL and prior API rollback before release. Record live evidence in the epic.
 - Disposable tests cover source isolation, old clients, opt-in comparisons, primary promotion, shared reservations and protected target replacement. The cost fixture adds one request and one diagnostic row per configured secondary, with no extra incident or alert writes. The durable limit remains 288 scheduled requests per remote region per day.
+- The diagnostic cost fixture keeps its simulated heartbeat behind wall time so the previous executable can verify later completion on the shared rehearsal database.
 - The monitor response fixtures expect additive location fields while checking the previous fields and outcomes exactly.
 - Restore web then API on regression. Retain additive schema and primary choices. The signed probe protocol stays compatible.
 
