@@ -56,7 +56,14 @@ func currentCustomerLease(ctx context.Context, tx pgx.Tx, s *slot, now int64) (c
  JOIN overline.monitors m ON m.workspace=p.workspace AND m.target=p.endpoint
  WHERE p.slot AND p.enabled AND p.verified_until>$2 AND c.device=$1 AND c.state='accepted'
    AND m.kind='http' AND m.delhi_community AND NOT m.paused
- FOR SHARE OF p,c,m`, s.device, now).Scan(&l.workspace, &l.monitor, &l.endpoint, &l.project, &l.consent)
+   AND (c.account_offer_id IS NULL OR EXISTS(
+     SELECT 1 FROM overline.community_customer_offers o
+     JOIN overline.community_host h ON h.device=o.device AND h.offer_user_id=o.user_id
+     JOIN overline.app_users u ON u.id=o.user_id AND NOT u.suspended
+     WHERE o.id=c.account_offer_id AND o.state='accepted' AND o.probe='pilot' AND o.device=c.device
+       AND o.project_revision=p.revision AND o.endpoint=p.endpoint AND o.max_checks_per_hour=$3
+   ))
+ FOR SHARE OF p,c,m`, s.device, now, customerOfferLimit).Scan(&l.workspace, &l.monitor, &l.endpoint, &l.project, &l.consent)
 	return l, err
 }
 

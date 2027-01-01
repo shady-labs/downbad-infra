@@ -55,6 +55,7 @@ type delivery struct {
 	attempts                             int
 	data                                 Payload
 	invite                               invitation
+	offer                                string // authenticated community offer locator
 }
 
 // Set only for an organization invitation. The organization slug keys the
@@ -170,6 +171,12 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 		CTA:    "Manage alerts", Link: s.origin + "/app#alerts",
 	}
 	switch d.event {
+	case communityOffer:
+		c.Title = "Review your probe offer"
+		c.Body = "A coordinator sent an offer for one additional check. Sign in to review the endpoint and traffic limit, then accept or decline."
+		c.CTA = "Review offer"
+		c.Link = brand.Public + "/community-probes/offers#offer=" + d.offer
+		c.Note = "If you didn’t expect this offer, ignore this email."
 	case communityReview:
 		c.Title = "Review your Delhi probe offer"
 		c.Body = "A coordinator has offered an additional check for your paired pninefive probe. Open the pilot controls in the browser you used to pair it, review the endpoint and traffic limit, then accept or decline."

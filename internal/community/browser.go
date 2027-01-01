@@ -205,7 +205,7 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 				v, err := s.activity(ctx, tx, now)
 				return response{200, v, ""}, err
 			case "accept-customer-scope", "decline-customer-scope", "withdraw-customer-scope":
-				ok, err := s.updateCustomerConsent(ctx, tx, action, req)
+				ok, err := s.updateCustomerConsent(ctx, tx, now, action, req)
 				if err != nil {
 					return response{}, err
 				}

@@ -178,6 +178,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = h.invitation(w, r, token)
 	case path == "/app/api/community-probes":
 		err = h.communityApplication(w, r, token)
+	case path == "/app/api/community-offers":
+		err = h.communityOffer(w, r, token)
 	case strings.HasPrefix(path, "/app/api/") || path == "/app/api":
 		var workspace object
 		workspace, err = h.workspace(ctx, token)

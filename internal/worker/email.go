@@ -365,6 +365,20 @@ func (w *Worker) emailCycle(ctx context.Context, now time.Time, cursor, limit in
 		})
 	}
 	if limit > 0 {
+		offer, err := w.email.ClaimCommunityOffer(ctx, w.pool, w.now())
+		if err != nil {
+			outcome = errors.Join(outcome, err)
+		}
+		if offer != nil {
+			limit--
+			wg.Go(func() {
+				if err := offer.Run(ctx, w.now); err != nil {
+					failures <- err
+				}
+			})
+		}
+	}
+	if limit > 0 {
 		review, err := w.email.ClaimCommunityReview(ctx, w.pool, w.now())
 		if err != nil {
 			outcome = errors.Join(outcome, err)

@@ -18,15 +18,14 @@ The existing pairing can continue the first-party health check.
    by unpadded base64url SHA-256 of the UTF-8 project slug, a newline and the
    exact endpoint. The API checks this proof before admission. Reverify in
    seven days. A different destination needs new admission and host consent.
-3. Enter the paired host's email in God Mode and choose **Confirm and email
-   host**. For an existing pending offer, choose **Send review email**. The
-   email opens [pilot controls](https://pninefive.xyz/delhi/pilot). The host can
-   review in their existing pilot session or choose their probe’s operating
-   system to open a new review link. Run the listed `review-customer-scope`
-   command on the paired machine under the original pairing account. The
-   email has only the public pilot link. The five-minute device link creates
-   a separate 15-minute review session.
-   Approve or decline the destination, workload and local stop controls.
+3. Under **Community probes** in God Mode, select an approved host and confirm
+   the exact endpoint and rate limit. Send the unique offer link to their
+   verified account email. The signed-in host can accept or decline on that
+   offer page. Resend keeps the same pending offer and expires on the original
+   schedule. Changing the offer scope requires a fresh decision.
+   An existing pilot host can use the paired-device review command once to link
+   a signed-in account with a verified email. Past consent and pairing remain
+   usable through the original pilot controls.
 4. After matched validation, independent review, host consent and the cohort
    decision, an operator can set `P95_COMMUNITY_CUSTOMER_BETA=1` on production
    only and redeploy. An admitted project owner opts in from Monitors and
@@ -34,11 +33,11 @@ The existing pairing can continue the first-party health check.
 
 ## Limits and stop
 
-One email delivery is queued per offer revision and audited with the admin
-action. The worker checks that the offer is still pending and admitted before
-sending, reuses the delivery key for retries, and clears the recipient after
-provider acceptance, failure or cancellation. Provider acceptance is the
-delivery status shown in God Mode. Customer dispatch is controlled separately.
+Delivery and consent are shown separately and audited. The worker checks the
+pending offer, current target, device and verified account address before
+sending. It reuses the delivery key for retries and clears the recipient after
+provider acceptance, failure or cancellation. Customer dispatch stays behind
+its separate release switch.
 
 One enrolled monitor can receive up to two customer checks per hour. A job
 replaces one opportunity within the existing global five-minute floor.
