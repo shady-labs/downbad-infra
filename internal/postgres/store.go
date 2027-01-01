@@ -125,6 +125,10 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
      CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS p(op)
      WHERE NOT has_table_privilege('overline.'||t.name,p.op)
    ) AND
+   has_table_privilege('overline.community_contributor_declines','SELECT') AND
+   has_table_privilege('overline.community_contributor_declines','INSERT') AND
+   has_table_privilege('overline.community_contributor_declines','DELETE') AND
+   NOT has_table_privilege('overline.community_contributor_declines','UPDATE') AND
    has_table_privilege('overline.monitors','INSERT') AND
    has_table_privilege('overline.servers','UPDATE') AND
    NOT EXISTS (

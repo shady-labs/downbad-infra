@@ -48,6 +48,9 @@ func (p *Pilot) AdminApplications(ctx context.Context, tx pgx.Tx, raw []byte) (m
 }
 
 func (p *Pilot) changeApplication(ctx context.Context, tx pgx.Tx, now int64, id, action string) error {
+	if action == "decline" {
+		return declineApplication(ctx, tx, now, id)
+	}
 	if action == "revoke" {
 		tag, err := tx.Exec(ctx, "DELETE FROM overline.community_contributors WHERE id=$1::uuid", id)
 		if err == nil && tag.RowsAffected() != 1 {
@@ -85,7 +88,28 @@ func (p *Pilot) changeApplication(ctx context.Context, tx pgx.Tx, now int64, id,
  AND (SELECT count(*) FROM overline.community_contributors
  WHERE state IN ('running','paused') AND (ongoing OR trial_ends>$2))<$3`, id, now, contributorCapacity)
 	if err == nil && tag.RowsAffected() != 1 {
+		return ErrApplicationsCapacity
+	}
+	return err
+}
+
+func declineApplication(ctx context.Context, tx pgx.Tx, now int64, id string) error {
+	// Serialize with the browser opening a new application for the same account.
+	if err := lockAdmission(ctx, tx, tentativeGate); err != nil {
+		return err
+	}
+	var user string
+	err := tx.QueryRow(ctx, `DELETE FROM overline.community_contributors
+ WHERE id=$1::uuid AND state='pending' AND trial_ends>$2 RETURNING user_id`, id, now).Scan(&user)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrTransition
 	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM overline.community_contributor_declines WHERE user_id=$1", user); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "INSERT INTO overline.community_contributor_declines(user_id,id,expires) VALUES($1,$2::uuid,$3)", user, id, now+2*trialWindow)
 	return err
 }

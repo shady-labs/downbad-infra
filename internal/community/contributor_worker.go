@@ -12,35 +12,70 @@ func (p *Pilot) pairContributor(ctx context.Context, req request) (response, err
 	if req.At < now-30 || req.At > now+30 {
 		return status(409), nil
 	}
+	if existing, err := pairedContributor(ctx, p.pool.QueryRow, req.Device, now); existing.code != 0 || err != nil {
+		return existing, err
+	}
+	if !p.contributorsDisabled {
+		hash := digest(locator(req.Device, req.Nonce))
+		var candidate bool
+		err := p.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM overline.community_contributors
+ WHERE locator_hash=$1 AND state='connecting' AND pair_until>$2)`, hash, now).Scan(&candidate)
+		if err != nil {
+			return response{}, err
+		}
+		// Unmatched signed requests never contend for the verified queue lock.
+		if candidate {
+			return p.bindContributor(ctx, req.Device, hash)
+		}
+	}
+	if p.mayStartPairing(now) {
+		return status(204), nil
+	}
+	return response{}, nil
+}
+
+func pairedContributor(ctx context.Context, row func(context.Context, string, ...any) pgx.Row, device string, now int64) (response, error) {
 	var active bool
-	err := p.pool.QueryRow(ctx, `SELECT (c.ongoing OR c.trial_ends>$2) AND NOT u.suspended
- FROM overline.community_contributors c JOIN overline.app_users u ON u.id=c.user_id WHERE c.device=$1`, req.Device, now).Scan(&active)
+	err := row(ctx, `SELECT (c.ongoing OR c.trial_ends>$2) AND NOT u.suspended
+ FROM overline.community_contributors c JOIN overline.app_users u ON u.id=c.user_id WHERE c.device=$1`, device, now).Scan(&active)
 	if err == nil {
 		if !active {
 			return status(410), nil
 		}
 		return response{200, struct{}{}, ""}, nil
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return response{}, err
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
 	}
-	if !p.contributorsDisabled {
-		tag, err := p.pool.Exec(ctx, `UPDATE overline.community_contributors c
- SET device=$1,state='pending',locator_hash=NULL FROM overline.app_users u
- WHERE c.locator_hash=$2 AND c.state='connecting' AND c.pair_until>$3 AND c.user_id=u.id AND NOT u.suspended
- AND NOT EXISTS (SELECT 1 FROM overline.community_host WHERE device=$1)`,
-			req.Device, digest(locator(req.Device, req.Nonce)), now)
+	return response{}, err
+}
+
+func (p *Pilot) bindContributor(ctx context.Context, device string, hash []byte) (response, error) {
+	out := status(204)
+	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+		if err := lockAdmission(ctx, tx, reviewGate); err != nil {
+			return err
+		}
+		now := p.now().Unix()
+		if existing, err := pairedContributor(ctx, tx.QueryRow, device, now); existing.code != 0 || err != nil {
+			out = existing
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE overline.community_contributors c
+ SET device=$2,state='pending',locator_hash=NULL FROM overline.app_users u
+ WHERE c.locator_hash=$3 AND c.state='connecting' AND c.pair_until>$1 AND c.user_id=u.id AND NOT u.suspended
+ AND NOT EXISTS (SELECT 1 FROM overline.community_host WHERE device=$2)
+ AND (SELECT count(*) FROM overline.community_contributors WHERE `+activeReviews+`) < $4`,
+			now, device, hash, applicationCapacity)
 		if err != nil {
-			return response{}, err
+			return err
 		}
 		if tag.RowsAffected() == 1 {
-			return response{200, struct{}{}, ""}, nil
+			out = response{200, struct{}{}, ""}
 		}
-	}
-	if p.ApplicationStatus(false).ApplicationsOpen {
-		return status(204), nil
-	}
-	return response{}, nil
+		return nil
+	})
+	return out, err
 }
 
 func (p *Pilot) serveContributor(ctx context.Context, path string, req request) (response, error) {

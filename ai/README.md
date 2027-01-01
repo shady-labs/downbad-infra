@@ -39,6 +39,8 @@ Keep GitHub user authorization bound to the initiating dashboard session and wor
 
 Keep the optional test separate. For guided invitations require a fresh administrator session, audit every mutation in the same transaction and expose the private link only on creation. Bind a device only after explicit consent, browser confirmation and signed proof within the trial window. Test with loopback fixtures only. Never issue a live invitation as a deploy check. Follow the [runbook](../docs/community-pilot.md). Keep the 24-hour trial default and 15-minute pairing deadline. Require separate ongoing consent for Skip trial and promotion. Verify the signed mode proof, rolling retention, paused grants, expiry and revocation without changing regular agents.
 
+For [community applications](../docs/community-contributors.md), keep the tentative handshake and verified review budgets separate. Only signed worker proof can claim a verified slot. A private test window targets exact account IDs, stays closed to other accounts and uses the normal review and first-party budget. Review decline with the same audit transaction and keep device identity out of the notice. Use the [launch runbook](../docs/community-launch.md) for opted-in live evidence. Keep customer dispatch separate.
+
 ## Workspace review safeguards
 
 Keep current monitor decisions, individual attempts and coverage gaps distinct. Test duplicate reuse and name inheritance against the locked server, with no retroactive rename. Retest email preview, consent, scoped opt-out, provider failures and queued delivery on disposable TLS PostgreSQL before changing the sender. Keep CLI login advice specific to authentication failures. See [reliability contracts](../docs/reliability.md).

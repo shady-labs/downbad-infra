@@ -2,6 +2,11 @@
 
 ## Current priorities and pending decisions
 
+**1 Jan 2027 UTC** · [Public Community Probes #211](https://github.com/shady-labs/downbad-interface/issues/211), API half. Tentative pairings expire under their own cap. The signed worker must claim one of 25 verified review slots, and at most five approved hosts can receive first-party work. Migration 055 records private decline notices for 48 hours. The temporary invited lane is scoped to exact existing account UUIDs and always expires. The signed worker protocol and old Delhi identity stay compatible.
+
+- [Admission and review](docs/community-contributors.md) covers configuration, caps, and rollback. [Launch runbook](docs/community-launch.md) tracks the matched trial and cohort evidence. Deploy the API before web and verify passive health and the closed public gate. Keep customer dispatch off.
+- Focused tests cover the default gate and invited-account comparison, a race for the final verified slot under tentative saturation, and applicant and reviewer controls with disposable PostgreSQL. Open public applications only after the live evidence and review in #211.
+
 **1 Jan 2027 UTC** · Workspaces with several projects for the [organizations epic](https://github.com/shady-labs/downbad-interface/issues/173), API half. The dashboard renames organization to workspace and workspace to project; the wire names stay. The web half follows in shady-labs/downbad-interface after this deploys.
 
 - Scope: `POST /app/api/organization/projects`, `PATCH /app/api/organization/projects/{slug}`, `PATCH /app/api/organization` and `POST /app/api/organizations` ([README](README.md#projects-and-new-organizations)). Limits: 5 owned organizations per person, 10 projects per organization. Migration 054 only widens the history action check. `scripts/local-postgres.sh` writes a `sign-in` helper that prints a one-time link for the disposable database; links still never reach the API log.
