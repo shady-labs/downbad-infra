@@ -18,6 +18,8 @@
 
 **Managed monitor regions** · [Configure Auto, pin a primary or compare selected locations](docs/http-locations.md). Primary checks own alerts. Secondary history stays scoped to the observed source.
 
+**Delhi customer beta** · [Opt-in setup and operator runbook](docs/delhi-customer-beta.md). Dispatch starts closed. The existing pilot keeps its first-party health check.
+
 **Regional packaging** · Run `sh scripts/package-probe.sh bom1` or `sh scripts/package-probe.sh sin1` from the repository root. Each build prints its own directory under `TMPDIR` (default `/tmp`). Deploy only that directory to the matching [regional project](docs/http-locations.md).
 
 **Service addresses** · Use [pninefive.xyz](https://pninefive.xyz) for the dashboard, CLI sign-in and MCP. Direct integrations can use [api.pninefive.xyz](https://api.pninefive.xyz/health). Keep each existing credential on its original host. See [routing and rollback](docs/service-routing.md), [radar history](docs/radar.md) and [email delivery](docs/email-alerts.md).

@@ -26,7 +26,9 @@ func (r reader) checkAnalytics(ctx context.Context, id, span, region string, now
 	origin := `SELECT time,latency,state FROM overline.checks
  WHERE workspace=$1 AND monitor=$2 AND time BETWEEN $6 AND $3 AND state!='pending'`
 	args := []any{r.workspace, id, now, int(cfg[1]), cfg[0] / cfg[1], now - cfg[0]}
-	if region != "" {
+	if region == "del1" {
+		origin = "SELECT time,latency,state FROM (" + delhiReadings + ") samples WHERE time BETWEEN $6 AND $3"
+	} else if region != "" {
 		origin = "SELECT time,latency,state FROM (" + regionalReadings("$7") + ") samples WHERE time BETWEEN $6 AND $3"
 		args = append(args, region)
 	}

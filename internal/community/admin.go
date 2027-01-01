@@ -16,6 +16,8 @@ type adminCommand struct {
 	Revision  string `json:"revision"`
 	Stop      int64  `json:"stop"`
 	Confirmed bool   `json:"confirmed"`
+	Workspace string `json:"workspace,omitempty"`
+	Endpoint  string `json:"endpoint,omitempty"`
 }
 
 var ErrInput = errors.New("invalid pilot command")
@@ -130,6 +132,17 @@ func (p *Pilot) Admin(ctx context.Context, tx pgx.Tx, raw []byte) (map[string]an
 	if raw != nil && (!strict(raw, &c) || c.Action == "") {
 		return nil, "", ErrInput
 	}
+	if raw != nil && c.Action == "admit-customer-project" {
+		if !c.Confirmed {
+			return nil, "", ErrInput
+		}
+		if err := p.verifyCustomerProject(ctx, c.Workspace, c.Endpoint); err != nil {
+			return nil, "", err
+		}
+	}
+	if !customerAdminAction(c.Action) && (c.Workspace != "" || c.Endpoint != "") {
+		return nil, "", ErrInput
+	}
 	s, err := lockSlot(ctx, tx)
 	if err != nil {
 		return nil, "", err
@@ -138,7 +151,11 @@ func (p *Pilot) Admin(ctx context.Context, tx pgx.Tx, raw []byte) (map[string]an
 	ready := len(p.key) > 0
 	var code string
 	if raw != nil {
-		code, err = s.change(ctx, tx, now, c, ready)
+		if customerAdminAction(c.Action) {
+			err = s.changeCustomer(ctx, tx, now, c, ready)
+		} else {
+			code, err = s.change(ctx, tx, now, c, ready)
+		}
 		if err != nil {
 			return nil, "", err
 		}
@@ -169,6 +186,17 @@ func (p *Pilot) Admin(ctx context.Context, tx pgx.Tx, raw []byte) (map[string]an
 		"canPromote": s.canPromote(now, ready), "start": v.Start, "end": v.End,
 		"lastAttempt": v.LastAttempt, "lastSuccess": v.LastSuccess, "next": v.Next,
 		"accepted": v.Accepted, "issued": issued, "failed": failed, "recent": v.Recent,
+	}
+	project, err := readCustomerProject(ctx, tx, false)
+	if err != nil {
+		return nil, "", err
+	}
+	result["customerControls"], result["customerDispatchOpen"] = true, CustomerDispatchEnabled()
+	if project != nil {
+		result["customerProject"] = project
+	}
+	if v.CustomerScope != nil {
+		result["customerScope"] = v.CustomerScope
 	}
 	if code != "" {
 		result["invite"] = code

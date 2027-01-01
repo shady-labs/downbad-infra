@@ -119,7 +119,7 @@ func (q *request) createCoverageMonitor(v endpoint.Target, interval int) (string
 	if interval > 0 {
 		q.values["intervalSeconds"] = interval
 	}
-	r, err := q.createMonitor()
+	r, err := q.createMonitor("")
 	if err != nil {
 		return "", err
 	}

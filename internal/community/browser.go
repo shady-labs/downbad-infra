@@ -8,14 +8,16 @@ import (
 )
 
 type consent struct {
-	Locator string `json:"locator"`
-	Invite  string `json:"invite"`
-	Device  string `json:"device"`
-	Policy  string `json:"policy"`
-	Consent bool   `json:"consent"`
-	Session string `json:"session"`
-	Start   *int   `json:"start"`
-	End     *int   `json:"end"`
+	Review           string `json:"review"`
+	CustomerRevision string `json:"customerRevision"`
+	Locator          string `json:"locator"`
+	Invite           string `json:"invite"`
+	Device           string `json:"device"`
+	Policy           string `json:"policy"`
+	Consent          bool   `json:"consent"`
+	Session          string `json:"session"`
+	Start            *int   `json:"start"`
+	End              *int   `json:"end"`
 }
 type reading struct {
 	At     int64  `json:"at"`
@@ -25,22 +27,24 @@ type reading struct {
 	Error  string `json:"error"`
 }
 type view struct {
-	Ongoing          bool      `json:"ongoing"`
-	PromotionPending bool      `json:"promotionPending"`
-	Guided           bool      `json:"guided"`
-	Accepted         int       `json:"accepted"`
-	Reserved         int       `json:"reservedKiB,omitempty"`
-	Limit            int       `json:"limitMiB,omitempty"`
-	State            string    `json:"state"`
-	Session          string    `json:"session"`
-	Start            int       `json:"start"`
-	End              int       `json:"end"`
-	Expires          int64     `json:"expires"`
-	Stop             int64     `json:"stop"`
-	LastSuccess      int64     `json:"lastSuccess"`
-	LastAttempt      int64     `json:"lastAttempt"`
-	Next             int64     `json:"next"`
-	Recent           []reading `json:"recent"`
+	CustomerScope      *customerScope `json:"customerScope,omitempty"`
+	CustomerReviewOnly bool           `json:"customerReviewOnly,omitempty"`
+	Ongoing            bool           `json:"ongoing"`
+	PromotionPending   bool           `json:"promotionPending"`
+	Guided             bool           `json:"guided"`
+	Accepted           int            `json:"accepted"`
+	Reserved           int            `json:"reservedKiB,omitempty"`
+	Limit              int            `json:"limitMiB,omitempty"`
+	State              string         `json:"state"`
+	Session            string         `json:"session"`
+	Start              int            `json:"start"`
+	End                int            `json:"end"`
+	Expires            int64          `json:"expires"`
+	Stop               int64          `json:"stop"`
+	LastSuccess        int64          `json:"lastSuccess"`
+	LastAttempt        int64          `json:"lastAttempt"`
+	Next               int64          `json:"next"`
+	Recent             []reading      `json:"recent"`
 }
 
 func endSession(state string) response {
@@ -53,11 +57,19 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 		return status(400), nil
 	}
 	cookies := r.CookiesNamed(cookie)
+	reviews := r.CookiesNamed(reviewCookie)
+	reviewOnly := action != "redeem" && action != "redeem-review" && len(reviews) == 1
+	if len(reviews) > 1 {
+		return status(400), nil
+	}
+	if reviewOnly {
+		cookies = reviews
+	}
 	if action == "redeem" {
 		if _, ok := decode(req.Invite, 32); !ok {
 			return status(403), nil
 		}
-	} else if len(cookies) != 1 {
+	} else if action != "redeem-review" && len(cookies) != 1 {
 		if action != "status" || len(cookies) > 1 {
 			return status(401), nil
 		}
@@ -72,6 +84,12 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 		return status(401), err
 	}
 	return p.locked(ctx, func(tx pgx.Tx, s *slot, now int64) (response, error) {
+		if action == "redeem-review" {
+			if len(p.key) == 0 || len(cookies) > 1 {
+				return status(403), nil
+			}
+			return redeemReview(ctx, tx, s, now, req.Review)
+		}
 		if action == "redeem" {
 			if !s.enabled || len(p.key) == 0 {
 				return status(404), nil
@@ -87,11 +105,17 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 			s.session = sid
 			return response{200, s.info(now), raw}, nil
 		}
-		if s.session == "" || now >= s.sessionExpires() {
+		expires := s.sessionExpires()
+		hashField := "session_hash"
+		if reviewOnly {
+			s.session, s.reviewOnly, expires = s.reviewSession, true, s.reviewSessionUntil
+			hashField = "review_session_hash"
+		}
+		if s.session == "" || now >= expires {
 			return status(401), nil
 		}
 		var valid bool
-		if err := tx.QueryRow(ctx, "SELECT session_hash=$1 FROM overline.community_host WHERE slot", digest(cookies[0].Value)).Scan(&valid); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT "+hashField+"=$1 FROM overline.community_host WHERE slot", digest(cookies[0].Value)).Scan(&valid); err != nil {
 			return response{}, err
 		}
 		if !valid {
@@ -100,7 +124,14 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 		if action != "status" && subtle.ConstantTimeCompare([]byte(req.Session), []byte(s.session)) != 1 {
 			return status(403), nil
 		}
+		if reviewOnly && !customerBrowserAction(action) {
+			return status(403), nil
+		}
 		if action == "logout" {
+			if reviewOnly {
+				_, err := tx.Exec(ctx, "UPDATE overline.community_host SET review_session_hash=NULL,review_session_id='',review_session_until=0 WHERE slot")
+				return response{200, view{State: "signed_out", Recent: []reading{}, CustomerReviewOnly: true}, "-"}, err
+			}
 			_, err := tx.Exec(ctx, "UPDATE overline.community_host SET session_hash=NULL,session_id='',locator='',pair_until=0,promotion_pending=false,revision=gen_random_uuid() WHERE slot")
 			return endSession("signed_out"), err
 		}
@@ -173,6 +204,16 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 				// A grant extension cannot reset a pause, issue work or cancel an outstanding check.
 				v, err := s.activity(ctx, tx, now)
 				return response{200, v, ""}, err
+			case "accept-customer-scope", "decline-customer-scope", "withdraw-customer-scope":
+				ok, err := s.updateCustomerConsent(ctx, tx, action, req)
+				if err != nil {
+					return response{}, err
+				}
+				if !ok {
+					return status(409), nil
+				}
+				v, err := s.activity(ctx, tx, now)
+				return response{200, v, ""}, err
 			case "pause":
 				if s.state != "active" {
 					return status(409), nil
@@ -216,6 +257,14 @@ func (p *Pilot) browser(ctx context.Context, r *http.Request, action string, dat
 }
 func (s *slot) activity(ctx context.Context, tx pgx.Tx, now int64) (view, error) {
 	v := s.info(now)
+	v.CustomerReviewOnly = s.reviewOnly
+	var err error
+	if s.ongoing() {
+		v.CustomerScope, err = readCustomerScope(ctx, tx, s.device)
+		if err != nil {
+			return v, err
+		}
+	}
 	rows, err := tx.Query(ctx, "SELECT measured,status,first_ms,total_ms,category FROM overline.community_jobs WHERE measured IS NOT NULL ORDER BY issued DESC")
 	if err != nil {
 		return v, err

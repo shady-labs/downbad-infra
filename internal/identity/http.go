@@ -196,8 +196,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				githubimport.Serve(w, r, h.pool, workspace["slug"].(string), workspace["userId"].(string), digest(token))
 				return
 			}
+			if path == "/app/api/monitors" || strings.HasPrefix(path, "/app/api/monitors/") {
+				features.ServeDashboardMonitors(w, r, h.pool, workspace["slug"].(string), workspace["userId"].(string))
+				return
+			}
 			if path == "/app/api/findings" || strings.HasPrefix(path, "/app/api/findings/") ||
-				path == "/app/api/baselines" || path == "/app/api/security-notifications" || path == "/app/api/monitor-security" {
+				path == "/app/api/baselines" || path == "/app/api/security-notifications" || path == "/app/api/monitor-security" || path == "/app/api/community-opt-in" {
 				if len(r.Header.Values("X-Downbad-Workspace")) != 1 || len(r.Header.Values("Authorization")) != 0 {
 					err = fail(403, "Use the current workspace session for findings.")
 					break

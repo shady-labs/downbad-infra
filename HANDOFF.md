@@ -2,6 +2,11 @@
 
 ## Current priorities and pending decisions
 
+**1 Jan 2027 UTC** · [Delhi beta #204](https://github.com/shady-labs/downbad-infra/issues/204). Migration 050, existing-pairing review, verified admission and diagnostic-only history support the [closed rollout](docs/delhi-customer-beta.md).
+
+- Keep the existing health pilot running. Customer dispatch requires the signed Windows update, matched trial #164, native device checks #50, host consent and a reviewed cohort decision. Leave the production switch absent.
+- Release the API before web. Rehearse the previous binary and verify worker health and first-party probe cadence after deployment. Restore web then API on regression. The paired identity and additive schema stay in place.
+
 **1 Jan 2027 UTC** · [Managed probe selection and multi-region monitoring #205](https://github.com/shady-labs/downbad-infra/issues/205). The API and worker own location admission, primary selection and separate comparison history. [Contract and rollout](docs/http-locations.md) cover migration 049 and the one-reservation cap. Delhi remains separate.
 
 - Release the API before web and verify exact revisions, worker health, primary cadence and capacity. Run disposable TLS PostgreSQL and prior API rollback before release. Record live evidence in the epic.

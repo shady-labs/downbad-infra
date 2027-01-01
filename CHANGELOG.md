@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add host approval, DNS-verified project admission and private opt-in Delhi diagnostics. Customer dispatch starts closed.
+
 - Choose an automatic or pinned primary for managed HTTP checks and add bounded secondary locations. Comparison history stays separate from incident and alert evaluation.
 
 - Widgets can optionally show machine specs. The new boolean `specs` (default `false`; an edit without it keeps the stored value) adds OS family, architecture, cores and total memory and disk from the latest accepted report to `GET /widget/{id}/data`, and is `null` when off. Kernel, uptime, hostname, interfaces and services never appear. Migration 048 adds one column; the cache header, 404s, metric filter, bearer keys, MCP and status snapshots are unchanged.

@@ -41,22 +41,42 @@ type request struct {
 	Limit    int `json:"limitMiB,omitempty"`
 }
 
-func signed(raw []byte, path string) (request, bool) {
+func verifiedEnvelope(raw []byte) ([]byte, string, bool) {
 	var env envelope
-	var req request
 	if !strict(raw, &env) {
-		return req, false
+		return nil, "", false
 	}
 	device, ok := decode(env.Device, 32)
-	signature, valid := decode(env.Signature, ed25519.SignatureSize)
+	sig, valid := decode(env.Signature, ed25519.SignatureSize)
 	data, err := b64.DecodeString(env.Payload)
-	if !ok || !valid || err != nil || !ed25519.Verify(device, data, signature) || !strict(data, &req) || req.Device != env.Device || req.Type != path || req.Version != 1 {
+	if !ok || !valid || err != nil || !ed25519.Verify(device, data, sig) {
+		return nil, "", false
+	}
+	return data, env.Device, true
+}
+func signed(raw []byte, path string) (request, bool) {
+	var req request
+	data, device, ok := verifiedEnvelope(raw)
+	if !ok || !strict(data, &req) || req.Device != device || req.Type != path || req.Version != 1 {
 		return req, false
 	}
-	if path == "poll" || path == "pair" || path == "mode" {
-		_, ok = decode(req.Nonce, 16)
+	return validateRequest(req, path != "result")
+}
+func signedBeta(raw []byte, path string) (betaRequest, bool) {
+	var req betaRequest
+	data, device, ok := verifiedEnvelope(raw)
+	if !ok || !strict(data, &req) || req.Device != device || req.Type != path || req.Version != 2 {
+		return req, false
+	}
+	_, ok = validateRequest(req.request, path != "beta-result")
+	return req, ok && (req.Facts == nil || path == "beta-result" && req.Facts.valid(req.request))
+}
+func validateRequest(req request, poll bool) (request, bool) {
+	if poll {
+		_, ok := decode(req.Nonce, 16)
 		return req, ok && req.Limit == 0 && req.Reserved == 0 && req.ID == "" && req.reading == (reading{At: req.At})
 	}
+	var ok bool
 	if req.Limit < 0 || req.Limit > 128 || req.Reserved < 0 || req.Reserved > req.Limit*1024 {
 		return req, false
 	}
@@ -72,7 +92,16 @@ func signed(raw []byte, path string) (request, bool) {
 	return req, false
 }
 func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, error) {
-	req, ok := signed(raw, path)
+	var req request
+	var facts *websiteFacts
+	var ok bool
+	if path == "beta-review" || path == "beta-poll" || path == "beta-result" {
+		var beta betaRequest
+		beta, ok = signedBeta(raw, path)
+		req, facts = beta.request, beta.Facts
+	} else {
+		req, ok = signed(raw, path)
+	}
 	if !ok {
 		return status(403), nil
 	}
@@ -97,6 +126,12 @@ func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, 
 		if path == "mode" {
 			return p.issue(hostingMode{1, "mode", req.Device, req.Nonce, now, s.ongoing()})
 		}
+		if path == "beta-review" {
+			return p.issueReview(ctx, tx, s, now, req)
+		}
+		if path == "beta-result" {
+			return recordCustomerResult(ctx, tx, s, now, req, facts)
+		}
 		if path == "result" {
 			if s.heldFrom != "" || s.state != "active" || !s.window(now) {
 				return refused(ctx, tx)
@@ -110,12 +145,7 @@ func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, 
 			if tag.RowsAffected() != 1 {
 				return refused(ctx, tx)
 			}
-			if req.Limit > 0 {
-				if _, err = tx.Exec(ctx, "UPDATE overline.community_host SET reserved_kib=$1,limit_mib=$2 WHERE slot", req.Reserved, req.Limit); err != nil {
-					return response{}, err
-				}
-			}
-			return status(204), nil
+			return status(204), saveBudget(ctx, tx, req)
 		}
 		if req.At <= s.lastPoll {
 			return status(204), nil
@@ -125,6 +155,12 @@ func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, 
 		}
 		if s.due(now) != now {
 			return status(204), nil
+		}
+		if path == "beta-poll" {
+			res, err := p.issueCustomer(ctx, tx, s, now)
+			if err != nil || res.code != 0 {
+				return res, err
+			}
 		}
 		// One global slot, preserved across revocation and deletion. A minimum
 		// spacing of 300s bounds every half-open rolling day to <= 288 jobs.
@@ -137,6 +173,14 @@ func (p *Pilot) worker(ctx context.Context, path string, raw []byte) (response, 
 		}
 		return p.issue(job)
 	})
+}
+
+func saveBudget(ctx context.Context, tx pgx.Tx, req request) error {
+	if req.Limit == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, "UPDATE overline.community_host SET reserved_kib=$1,limit_mib=$2 WHERE slot", req.Reserved, req.Limit)
+	return err
 }
 
 func (p *Pilot) issue(value any) (response, error) {

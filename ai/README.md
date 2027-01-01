@@ -4,6 +4,13 @@
 
 The [agent](https://github.com/shady-labs/downbad-agent/tree/master/testdata) owns the report examples. Compare each with its small [receiver fixture](../internal/agents/testdata) when changing the wire format. Run TestReportFixtureRoundTrip in the agent and TestObservationContract here. Each suite works offline from its own checkout.
 
+## Delhi customer diagnostics
+
+The [operator runbook](../docs/delhi-customer-beta.md) owns admission, consent
+and rollout. Restrict selection to the dashboard owner session and verified
+endpoint. The signed beta worker exchange stays separate from normal agent
+intake. Store diagnostic observations outside managed history, status and alerts.
+
 ## Managed HTTP probe regions
 
 [Managed regions](../docs/http-locations.md) carry actual source on each result.

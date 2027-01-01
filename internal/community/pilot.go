@@ -32,13 +32,15 @@ const (
 	browserTTL    = 48 * 3600
 	inviteTTL     = 900
 	cookie        = "__Host-p95pilot"
+	reviewCookie  = "__Host-p95pilot-review"
 	lifetime      = 45
 )
 
 type Pilot struct {
-	pool *pgxpool.Pool
-	key  ed25519.PrivateKey
-	now  func() time.Time
+	pool      *pgxpool.Pool
+	key       ed25519.PrivateKey
+	now       func() time.Time
+	lookupTXT func(context.Context, string) ([]string, error)
 }
 
 func New(pool *pgxpool.Pool) *Pilot {
@@ -51,7 +53,9 @@ func New(pool *pgxpool.Pool) *Pilot {
 
 type slot struct {
 	guided, redeemed, promotionPending bool
-	revokedAt                          int64
+	revokedAt, reviewSessionUntil      int64
+	reviewSession                      string
+	reviewOnly                         bool
 	revision, locator, heldFrom        string
 	pairUntil                          int64
 	reserved, limit                    int
@@ -87,6 +91,9 @@ func status(code int) response { return response{code: code} }
 func reply(w http.ResponseWriter, res response) {
 	if res.session != "" {
 		c := &http.Cookie{Name: cookie, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, Value: res.session, MaxAge: browserTTL}
+		if v, ok := res.body.(view); ok && v.CustomerReviewOnly {
+			c.Name, c.MaxAge = reviewCookie, 900
+		}
 		if res.session == "-" {
 			c.Value = ""
 			c.MaxAge = -1
@@ -109,7 +116,7 @@ func (p *Pilot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.EscapedPath(), Prefix)
 	browser := strings.HasPrefix(path, "browser/")
 	// A key alone cannot open the pilot. Only the operator can create a slot.
-	if !browser && (len(p.key) == 0 || path != "poll" && path != "result" && path != "pair" && path != "mode") {
+	if !browser && (len(p.key) == 0 || path != "poll" && path != "result" && path != "pair" && path != "mode" && path != "beta-poll" && path != "beta-result" && path != "beta-review") {
 		reply(w, status(404))
 		return
 	}
@@ -166,7 +173,7 @@ func lockSlot(ctx context.Context, tx pgx.Tx) (slot, error) {
 	if err := tx.QueryRow(ctx, "SELECT enabled,next_at FROM overline.community_gate WHERE slot FOR UPDATE").Scan(&s.enabled, &s.next); err != nil {
 		return s, err
 	}
-	err := tx.QueryRow(ctx, "SELECT device,state,session_id,policy,expires,stop_at,last_poll,start_hour,end_hour,guided,invite_hash IS NULL,revision::text,locator,pair_until,held_from,reserved_kib,limit_mib,promotion_pending,revoked_at FROM overline.community_host WHERE slot FOR UPDATE").Scan(&s.device, &s.state, &s.session, &s.policy, &s.expires, &s.stop, &s.lastPoll, &s.start, &s.end, &s.guided, &s.redeemed, &s.revision, &s.locator, &s.pairUntil, &s.heldFrom, &s.reserved, &s.limit, &s.promotionPending, &s.revokedAt)
+	err := tx.QueryRow(ctx, "SELECT device,state,session_id,policy,expires,stop_at,last_poll,start_hour,end_hour,guided,invite_hash IS NULL,revision::text,locator,pair_until,held_from,reserved_kib,limit_mib,promotion_pending,revoked_at,review_session_until,review_session_id FROM overline.community_host WHERE slot FOR UPDATE").Scan(&s.device, &s.state, &s.session, &s.policy, &s.expires, &s.stop, &s.lastPoll, &s.start, &s.end, &s.guided, &s.redeemed, &s.revision, &s.locator, &s.pairUntil, &s.heldFrom, &s.reserved, &s.limit, &s.promotionPending, &s.revokedAt, &s.reviewSessionUntil, &s.reviewSession)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return s, err
 	}

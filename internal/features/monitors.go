@@ -18,7 +18,7 @@ import (
 
 var monitorRoute = regexp.MustCompile(`^/v1/monitors/([a-f0-9-]+)(/check)?$`)
 
-const monitorFields = `id,name,kind AS type,target,region,region_mode AS "regionMode",CASE WHEN paused THEN 'paused' ELSE state END AS status,
+const monitorFields = `id,name,kind AS type,target,region,region_mode AS "regionMode",delhi_community AS "delhiCommunity",CASE WHEN paused THEN 'paused' ELSE state END AS status,
  period AS "intervalSeconds",timeout AS "timeoutSeconds",slow AS "slowMs",threshold AS "failureThreshold",
  published,paused,checked AS "checkedAt",created AS "createdAt"`
 
@@ -134,7 +134,7 @@ func (q *request) monitorSettings(prior object, pilot bool) (settings, error) {
 	return v, q.err
 }
 
-func (q *request) createMonitor() (result, error) {
+func (q *request) createMonitor(actor string) (result, error) {
 	if q.err != nil {
 		return result{}, q.err
 	}
@@ -177,18 +177,26 @@ func (q *request) createMonitor() (result, error) {
 	if err = q.saveMonitorRegions(item, id, v, now); err != nil {
 		return result{}, err
 	}
+	if err = q.selectDelhi(actor, id, item); err != nil {
+		return result{}, err
+	}
 	return result{201, item}, nil
 }
 
-func (q *request) monitors() (out result, err error) {
+func (q *request) monitors(actor string) (out result, err error) {
 	defer func() {
 		var pg *pgconn.PgError
-		if errors.As(err, &pg) && pg.ConstraintName == "one_remote_monitor_per_region" {
-			err = &Error{409, "That location is at capacity. Choose another location."}
+		if errors.As(err, &pg) {
+			switch pg.ConstraintName {
+			case "one_remote_monitor_per_region":
+				err = &Error{409, "That location is at capacity. Choose another location."}
+			case "one_delhi_monitor":
+				err = &Error{409, "Delhi beta is already selected on a monitor."}
+			}
 		}
 	}()
 	if q.method == "POST" && q.path == "/v1/monitors" {
-		return q.createMonitor()
+		return q.createMonitor(actor)
 	}
 	m := monitorRoute.FindStringSubmatch(q.path)
 	if m == nil {
@@ -289,7 +297,10 @@ func (q *request) monitors() (out result, err error) {
 		if err != nil {
 			return result{}, err
 		}
-		return ok(updated), q.saveMonitorRegions(updated, id, v, now)
+		if err = q.saveMonitorRegions(updated, id, v, now); err != nil {
+			return result{}, err
+		}
+		return ok(updated), q.selectDelhi(actor, id, updated)
 	case "DELETE":
 		if err = q.resolveAutomatic(id, "The monitor was deleted.", now); err != nil {
 			return result{}, err
