@@ -164,6 +164,14 @@ func TestAccountCommunityOffer(t *testing.T) {
 		t.Fatal("old terms were not invalidated")
 	}
 	fresh := admin(&send, nil).Probes[0].Offer
+	if fresh.ID == next.ID || fresh.State != "pending" {
+		t.Fatal("a replacement in the same millisecond should be the current pending offer")
+	}
+	var ordered bool
+	if err := f.pool.QueryRow(ctx, `SELECT newer.created > older.created FROM overline.community_customer_offers newer
+ JOIN overline.community_customer_offers older ON older.id=$2::uuid WHERE newer.id=$1::uuid`, fresh.ID, next.ID).Scan(&ordered); err != nil || !ordered {
+		t.Fatal("same-millisecond offers did not have a stable creation order", err)
+	}
 	f.customerAdmin(t, "disable-customer-scope", "", "", nil)
 	if got := account(users[0], map[string]any{"action": "view", "id": fresh.ID}, nil).(OfferView); got.State != "withdrawn" {
 		t.Fatal("pilot stop did not withdraw its pending account offer")
