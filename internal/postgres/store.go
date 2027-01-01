@@ -121,6 +121,15 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    has_table_privilege('overline.link_events','INSERT') AND
    NOT has_table_privilege('overline.link_events','SELECT,UPDATE,DELETE') AND
    has_column_privilege('overline.developer_keys','observation_asset_id','INSERT') AND
+   has_column_privilege('overline.monitors','region_mode','UPDATE') AND
+   has_table_privilege('overline.monitor_regions','SELECT') AND
+   has_table_privilege('overline.monitor_regions','INSERT') AND
+   has_table_privilege('overline.monitor_regions','UPDATE') AND
+   has_table_privilege('overline.monitor_regions','DELETE') AND
+   has_table_privilege('overline.regional_checks','SELECT') AND
+   has_table_privilege('overline.regional_checks','INSERT') AND
+   has_table_privilege('overline.regional_checks','DELETE') AND
+   NOT has_table_privilege('overline.regional_checks','UPDATE') AND
    has_column_privilege('overline.monitors','website_enabled','UPDATE') AND
    has_column_privilege('overline.monitors','website_revision','UPDATE') AND
    has_column_privilege('overline.monitors','website_salt','UPDATE') AND

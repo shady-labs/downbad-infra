@@ -4,6 +4,14 @@
 
 The [agent](https://github.com/shady-labs/downbad-agent/tree/master/testdata) owns the report examples. Compare each with its small [receiver fixture](../internal/agents/testdata) when changing the wire format. Run TestReportFixtureRoundTrip in the agent and TestObservationContract here. Each suite works offline from its own checkout.
 
+## Managed HTTP probe regions
+
+[Managed regions](../docs/http-locations.md) carry actual source on each result.
+Configure `regionMode`, pin with `region` and add optional `secondaryRegions`.
+The scoped `/v1/monitors/{id}/regions` read returns independent history with
+aligned buckets. The previous client contract keeps primary-only reads. Never
+put comparison samples in primary history or advance alerts from a probe gap.
+
 ## Security observations, baselines and delivery
 
 [Scheduled HTTP monitors](../docs/website-monitoring.md) write private typed observations in `monitored` with source `uptime:<region>`. Join the first part of `sourceId` to the monitor ID and the second to the asset revision. Read through the existing scoped inventory, observations and findings APIs. A selected member may use `POST /app/api/monitor-security` with `{"monitorId":"<UUID>","enabled":false}` to opt out. Never issue an external writer for this source.

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -19,7 +18,7 @@ import (
 
 var monitorRoute = regexp.MustCompile(`^/v1/monitors/([a-f0-9-]+)(/check)?$`)
 
-const monitorFields = `id,name,kind AS type,target,region,CASE WHEN paused THEN 'paused' ELSE state END AS status,
+const monitorFields = `id,name,kind AS type,target,region,region_mode AS "regionMode",CASE WHEN paused THEN 'paused' ELSE state END AS status,
  period AS "intervalSeconds",timeout AS "timeoutSeconds",slow AS "slowMs",threshold AS "failureThreshold",
  published,paused,checked AS "checkedAt",created AS "createdAt"`
 
@@ -77,7 +76,8 @@ func (q *request) checkCapacity(l limits, resource string) error {
 }
 
 type settings struct {
-	kind, name, region               string
+	kind, name, region, regionMode   string
+	secondaries                      []string
 	target                           any
 	period, timeout, slow, threshold int
 	published, paused                bool
@@ -93,20 +93,7 @@ func (q *request) monitorSettings(prior object, pilot bool) (settings, error) {
 			q.check(bad("Monitor type cannot change after creation."))
 		}
 	}
-	v.region = regional.Default
-	if prior != nil {
-		v.region, _ = prior["region"].(string)
-	}
-	if raw, ok := q.values["region"]; ok {
-		if v.kind != "http" {
-			q.check(bad("Only HTTP monitors support a check location."))
-		}
-		next := q.choice("region", raw, "iad1", "bom1", "sin1")
-		if next != regional.Default && next != v.region && !slices.Contains(regional.Available(), next) {
-			q.check(bad("That check location is unavailable."))
-		}
-		v.region = next
-	}
+	q.regionSettings(&v, prior)
 	switch v.kind {
 	case "http":
 		v.target = q.endpoint("target", prior["target"])
@@ -131,7 +118,7 @@ func (q *request) monitorSettings(prior object, pilot bool) (settings, error) {
 		minimum = 30
 	}
 	maxTimeout := 45
-	if v.region != regional.Default {
+	if v.includesRemote() {
 		minimum, period, maxTimeout = regional.Interval, regional.Interval, regional.MaxTimeout
 	}
 	if prior == nil {
@@ -162,6 +149,11 @@ func (q *request) createMonitor() (result, error) {
 	if err = q.checkCapacity(l, "monitors"); err != nil {
 		return result{}, err
 	}
+	if v.kind == "http" {
+		if err = q.lockRegionCapacity(); err != nil {
+			return result{}, err
+		}
+	}
 	var hash any
 	var token string
 	if v.kind == "heartbeat" {
@@ -171,18 +163,19 @@ func (q *request) createMonitor() (result, error) {
 		digest := sha256.Sum256([]byte(token))
 		hash = hex.EncodeToString(digest[:])
 	}
+	id, now := uuid(), time.Now().UnixMilli()
 	item, err := q.one(`INSERT INTO overline.monitors
- (workspace,id,name,kind,target,period,timeout,slow,threshold,published,paused,created,due,heartbeat_hash,region)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,$13,$14) RETURNING `+monitorFields,
-		uuid(), v.name, v.kind, v.target, v.period, v.timeout, v.slow, v.threshold, v.published, v.paused, time.Now().UnixMilli(), hash, v.region)
+ (workspace,id,name,kind,target,period,timeout,slow,threshold,published,paused,created,due,heartbeat_hash,region,region_mode)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,$13,$14,$15) RETURNING `+monitorFields,
+		id, v.name, v.kind, v.target, v.period, v.timeout, v.slow, v.threshold, v.published, v.paused, now, hash, v.region, v.regionMode)
 	if err != nil {
 		return result{}, err
 	}
 	if token != "" {
 		item["heartbeatPath"] = "/heartbeat/" + token
 	}
-	if v.kind != "http" {
-		delete(item, "region")
+	if err = q.saveMonitorRegions(item, id, v, now); err != nil {
+		return result{}, err
 	}
 	return result{201, item}, nil
 }
@@ -239,6 +232,13 @@ func (q *request) monitors() (out result, err error) {
 		if err != nil {
 			return result{}, err
 		}
+		if current["type"] == "http" {
+			selected, readErr := q.configuredRegions(id)
+			if readErr != nil {
+				return result{}, readErr
+			}
+			current["secondaryRegions"] = selected
+		}
 		v, err := q.monitorSettings(current, l.pilot)
 		if err != nil {
 			return result{}, err
@@ -273,14 +273,23 @@ func (q *request) monitors() (out result, err error) {
 			}
 
 		}
+		if v.kind == "http" {
+			if err = q.lockRegionCapacity(); err != nil {
+				return result{}, err
+			}
+			if err = q.removeObsoleteRegions(id, v); err != nil {
+				return result{}, err
+			}
+		}
 		updated, err := q.one(`UPDATE overline.monitors SET name=$3,target=$4,period=$5,timeout=$6,slow=$7,
    threshold=$8,published=$9,paused=$10,due=CASE WHEN region=$12 AND region<>'iad1' AND target IS NOT DISTINCT FROM $4 THEN due ELSE $11 END,
-   coverage_gap=CASE WHEN region=$12 THEN coverage_gap END,region=$12,lease=NULL,lease_until=NULL
-   WHERE workspace=$1 AND id=$2 RETURNING `+monitorFields, id, v.name, v.target, v.period, v.timeout, v.slow, v.threshold, v.published, v.paused, now, v.region)
-		if v.kind != "http" {
-			delete(updated, "region")
+   coverage_gap=CASE WHEN region=$12 THEN coverage_gap END,region=$12,region_mode=$13,
+   region_reselect_after=CASE WHEN region_mode<>$13 OR target IS DISTINCT FROM $4 THEN 0 ELSE region_reselect_after END,lease=NULL,lease_until=NULL
+   WHERE workspace=$1 AND id=$2 RETURNING `+monitorFields, id, v.name, v.target, v.period, v.timeout, v.slow, v.threshold, v.published, v.paused, now, v.region, v.regionMode)
+		if err != nil {
+			return result{}, err
 		}
-		return ok(updated), err
+		return ok(updated), q.saveMonitorRegions(updated, id, v, now)
 	case "DELETE":
 		if err = q.resolveAutomatic(id, "The monitor was deleted.", now); err != nil {
 			return result{}, err

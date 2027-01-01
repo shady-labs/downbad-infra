@@ -2,6 +2,14 @@
 
 ## Current priorities and pending decisions
 
+**1 Jan 2027 UTC** · [Managed probe selection and multi-region monitoring #205](https://github.com/shady-labs/downbad-infra/issues/205). The API and worker own location admission, primary selection and separate comparison history. [Contract and rollout](docs/http-locations.md) cover migration 049 and the one-reservation cap. Delhi remains separate.
+
+- Release the API before web and verify exact revisions, worker health, primary cadence and capacity. Run disposable TLS PostgreSQL and prior API rollback before release. Record live evidence in the epic.
+- Disposable tests cover source isolation, old clients, opt-in comparisons, primary promotion, shared reservations and protected target replacement. The cost fixture adds one request and one diagnostic row per configured secondary, with no extra incident or alert writes. The durable limit remains 288 scheduled requests per remote region per day.
+- The diagnostic cost fixture keeps its simulated heartbeat behind wall time so the previous executable can verify later completion on the shared rehearsal database.
+- The monitor response fixtures expect additive location fields while checking the previous fields and outcomes exactly.
+- Restore web then API on regression. Retain additive schema and primary choices. The signed probe protocol stays compatible.
+
 **31 Dec 2026 UTC** · Widget machine specs, follow-up to [#210](https://github.com/shady-labs/downbad-infra/issues/210) (merged and live in #211). The web half is built in parallel against the same contract.
 
 - Scope: migration 048 adds `server_widgets.specs boolean NOT NULL DEFAULT false`. Dashboard widgets gain `specs` (POST default false; PATCH without it keeps the stored value). `GET /widget/{id}/data` gains `specs`: `null` when off, otherwise exactly OS family, architecture, cores and total memory and disk from the latest accepted report regardless of age, each `null` when missing or invalid. Nothing else changes. See the [README section](README.md#embeddable-system-stats-widgets).

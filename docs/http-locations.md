@@ -2,7 +2,32 @@
 
 [Tracking issue](https://github.com/shady-labs/downbad-infra/issues/125) · [Release procedure](../RELEASING.md)
 
-One scheduler owns due times, authorization, public URL validation, leases, incidents and alerts. Existing HTTP monitors use US East (`iad1`). Local self-hosted checks without regional metadata store an unknown location. TCP, heartbeat and machine checks have no selector. POST and PATCH accept one HTTP `region`. An omitted value keeps the existing selection. The authenticated monitor list advertises `remoteRegions` only after operator verification. A capacity conflict returns 409.
+One scheduler owns leases, target validation, due times and alert evaluation.
+Migration 049 retains existing HTTP locations as pinned. TCP, heartbeat and
+infrastructure checks keep their earlier routing.
+
+## Primary and additional locations
+
+- **Auto** needs three fresh consecutive successful HTTP samples from each
+  location and a median gain of at least 30 ms and 20%. A slow HTTP 200 is
+  eligible. Probe gaps, target failures, open incidents or insufficient data
+  keep the current primary. A switch has a 30-minute cooldown. Bounded trials
+  use spare reservations. There is no automatic outage fallback.
+- **Pinned** uses the selected primary. Send `regionMode: "pinned"` and a
+  `region`, or send `regionMode: "auto"` and omit `region`. Existing clients
+  sending only `region` still pin. Omitted location settings preserve policy.
+- **Additional locations** use a distinct `secondaryRegions` array excluding
+  the primary. An empty array removes them. Remote checks require an interval
+  of at least 300 seconds, timeout of at most 8 seconds and available capacity.
+  A busy location returns 409. Primary checks own alerts and published uptime.
+- **History** reports actual observed source. The scoped
+  `GET /v1/monitors/{id}/regions?range=live` read returns the current primary
+  and configured sources. Each has up to 24 latest samples, coverage time and
+  optional aligned buckets for 1h, 6h, 24h, 7d, 30d and 90d. A missing probe
+  creates a gap. Old readings with unknown source stay in legacy history.
+  Website findings continue to follow the primary and keep their own source
+  and DNS baseline. Comparing timings cannot resolve a security finding.
+
 
 History exposes the observed region, `httpStatus`, `durationMs` and `slowMs` when known. Duration covers URL validation, DNS, connect, TLS and response headers at the probe, excluding dispatch. A successful response at or above a positive threshold is degraded. Zero disables the warning. New HTTP checks also carry `phases`: `dnsMs`, `connectMs` and `tlsMs` are the durations of those phases and `firstByteMs` is cumulative from the start of the check, so it includes them and never exceeds `durationMs`. A phase is omitted when it does not apply (DNS for a literal IP, TLS for plain HTTP) or was not reached, for example after a timeout. Customer checks stop at headers. Only the three pinned apex checks for [first-party radar](radar.md) may include a bounded body prefix in their duration. Remote probes that predate this field, or report phases that do not fit the total, keep the observation without phases. Missing historical fields stay unknown. Failed requests retain the original null latency for aggregates. A target HTTP 503 counts under the existing failure policy. A probe transport error, capacity rejection, invalid receipt or wrong execution region advances the schedule and marks `coverageGap` without adding a check, advancing failure counters, resolving incidents or evaluating email rules. The next valid sample clears the marker. A target replacement clears history as before. Location edits preserve historical evidence.
 
@@ -24,6 +49,6 @@ The API accepts `bom1.probe.pninefive.xyz` for Mumbai and `sin1.probe.pninefive.
 
 ## Limits and rollback
 
-One monitor per remote region across the installation, including paused reservations. Minimum 300 seconds, maximum target timeout 8 seconds, dispatch timeout target plus 5 seconds, one in flight per instance, no immediate retries or manual remote checks. The durable per-region rate limit allows at most 17,280 scheduled remote requests per 30 days across both regions. At 2 GB and 8 seconds each, target wait alone could account for 76.8 GB-hours plus runtime overhead and central wait. CPU, traffic, builds, unauthorized requests and other team projects share the plan. Review actual usage regularly and disable remote dispatch if headroom drops.
+One reservation per remote region across the installation, shared by primary, secondary and unexpired Auto candidates. Paused explicit reservations count. Minimum 300 seconds, maximum target timeout 8 seconds, dispatch timeout target plus 5 seconds, one in flight per instance, no immediate retries or manual remote checks. The durable per-region rate limit allows at most 17,280 scheduled remote requests per 30 days across both regions. At 2 GB and 8 seconds each, target wait alone could account for 76.8 GB-hours plus runtime overhead and central wait. CPU, traffic, builds, unauthorized requests and other team projects share the plan. Review actual usage regularly and disable remote dispatch if headroom drops.
 
-Remove the affected VERIFIED binding and redeploy to stop dispatch without fallback. Existing selections then show gaps. For full rollback revert web first, pause remote monitors and drain in-flight work before restoring the earlier API, which ignores region. Keep those monitors paused until explicitly moved to US East or the compatible API returns. Retain migration 020. Retire probe deployments and revoke their dedicated keys only after dispatch stops.
+Remove the affected VERIFIED binding and redeploy to stop dispatch without fallback. To revert the feature restore the previous web deployment first, then the previous API. Retain migration 049 and the selected primary. The previous API reads only primary checks. Secondary collection pauses and existing reservations still protect the regional budget. Existing selections then show gaps. For full rollback revert web first, pause remote monitors and drain in-flight work before restoring the earlier API, which ignores region. Keep those monitors paused until explicitly moved to US East or the compatible API returns. Retain migration 020. Retire probe deployments and revoke their dedicated keys only after dispatch stops.

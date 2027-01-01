@@ -217,6 +217,9 @@ func (w *Worker) cycle(ctx context.Context) error {
 			}
 		}
 	}
+	// Spend any remaining check slots on comparison probes after all tenants
+	// have had a chance to schedule their primary checks.
+	w.scheduleRegional(ctx, tenants, now)
 	if len(tenants) > 0 {
 		w.cursor = (w.cursor + 1) % len(tenants)
 	}
@@ -269,7 +272,8 @@ func (w *Worker) prune(ctx context.Context, workspace string, now time.Time) err
 	if _, err := w.pool.Exec(ctx, "DELETE FROM overline.device_requests WHERE expires<=$1", now.UnixMilli()); err != nil {
 		return err
 	}
-	_, err := w.pool.Exec(ctx, "DELETE FROM overline.checks WHERE workspace=$1 AND time<$2", workspace, now.Add(-90*24*time.Hour).UnixMilli())
+	_, err := w.pool.Exec(ctx, `WITH regional AS (DELETE FROM overline.regional_checks WHERE workspace=$1 AND time<$2)
+ DELETE FROM overline.checks WHERE workspace=$1 AND time<$2`, workspace, now.Add(-90*24*time.Hour).UnixMilli())
 	if err != nil {
 		return err
 	}
