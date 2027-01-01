@@ -24,7 +24,7 @@ var (
 
 // ServeScopedRead reuses the deployed pagination, cursor and response contract
 // for monitor reads from an already authorized workspace.
-func ServeScopedRead(w http.ResponseWriter, r *http.Request, scope func(context.Context, func(WorkspaceReader) error) error) {
+func ServeScopedRead(w http.ResponseWriter, r *http.Request, scope func(context.Context, func(WorkspaceReader) error) error, viewer ...string) {
 	path := r.URL.EscapedPath()
 	match := monitorPath.FindStringSubmatch(path)
 	list := path == "/v1/monitors"
@@ -44,7 +44,14 @@ func ServeScopedRead(w http.ResponseWriter, r *http.Request, scope func(context.
 			if items == nil {
 				items = []Monitor{}
 			}
-			result = itemList[Monitor]{Items: items, RemoteRegions: regional.Available(), RegionalMonitoring: true}
+			if err != nil {
+				return err
+			}
+			value := itemList[Monitor]{Items: items, RemoteRegions: regional.Available(), RegionalMonitoring: true}
+			if len(viewer) == 1 {
+				value.DelhiBeta, err = reader.DelhiBeta(r.Context(), viewer[0])
+			}
+			result = value
 			return err
 		}
 
@@ -53,7 +60,7 @@ func ServeScopedRead(w http.ResponseWriter, r *http.Request, scope func(context.
 			return err
 		}
 		if match[2] == "/regions" {
-			result, err = reader.Regions(r.Context(), item, strings.ToLower(r.URL.Query().Get("range")))
+			result, err = reader.Regions(r.Context(), item, strings.ToLower(r.URL.Query().Get("range")), len(viewer) == 1)
 			return err
 		}
 		if match[2] == "/analytics" {
@@ -107,9 +114,10 @@ func routeKind(list bool, match []string) string {
 }
 
 type itemList[T any] struct {
-	Items              []T      `json:"items"`
-	RemoteRegions      []string `json:"remoteRegions,omitempty"`
-	RegionalMonitoring bool     `json:"regionalMonitoring,omitempty"`
+	DelhiBeta          *DelhiBeta `json:"delhiBeta,omitempty"`
+	Items              []T        `json:"items"`
+	RemoteRegions      []string   `json:"remoteRegions,omitempty"`
+	RegionalMonitoring bool       `json:"regionalMonitoring,omitempty"`
 }
 
 type errorBody struct {

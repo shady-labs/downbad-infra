@@ -16,7 +16,25 @@ type HeartbeatInfo struct {
 	LastHeartbeatAt *int64 `json:"lastHeartbeatAt"`
 }
 
+type DelhiBeta struct {
+	Enabled   bool   `json:"enabled"`
+	CanManage bool   `json:"canManage"`
+	Endpoint  string `json:"endpoint"`
+}
+
+type WebsiteFacts struct {
+	At          int64  `json:"at"`
+	ValidUntil  int64  `json:"validUntil"`
+	TLS         string `json:"tls"`
+	HSTS        bool   `json:"hsts"`
+	CSP         bool   `json:"csp"`
+	NoSniff     bool   `json:"nosniff"`
+	DNSObserved bool   `json:"dnsObserved"`
+	DNSChanged  *bool  `json:"dnsChanged,omitempty"`
+}
+
 type Monitor struct {
+	DelhiCommunity bool `json:"delhiCommunity,omitempty"`
 	*HeartbeatInfo
 	Region              string    `json:"region,omitempty"`
 	RegionMode          string    `json:"regionMode,omitempty"`
@@ -67,11 +85,13 @@ type Phases struct {
 }
 
 type RegionSource struct {
-	Region      string          `json:"region"`
-	CoverageGap *int64          `json:"coverageGap"`
-	CheckedAt   *int64          `json:"checkedAt"`
-	Items       []Check         `json:"items"`
-	Analytics   json.RawMessage `json:"analytics,omitempty"`
+	Website                 *WebsiteFacts   `json:"website,omitempty"`
+	ExpectedIntervalSeconds int             `json:"expectedIntervalSeconds,omitempty"`
+	Region                  string          `json:"region"`
+	CoverageGap             *int64          `json:"coverageGap"`
+	CheckedAt               *int64          `json:"checkedAt"`
+	Items                   []Check         `json:"items"`
+	Analytics               json.RawMessage `json:"analytics,omitempty"`
 }
 
 type RegionalHistory struct {
@@ -80,7 +100,8 @@ type RegionalHistory struct {
 }
 
 type WorkspaceReader interface {
-	Regions(ctx context.Context, monitor Monitor, span string) (RegionalHistory, error)
+	DelhiBeta(ctx context.Context, user string) (*DelhiBeta, error)
+	Regions(ctx context.Context, monitor Monitor, span string, website bool) (RegionalHistory, error)
 	List(ctx context.Context, recent int) ([]Monitor, error)
 	Get(ctx context.Context, id string) (Monitor, error)
 	Analytics(ctx context.Context, id, span string) (any, error)

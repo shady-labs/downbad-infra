@@ -139,6 +139,8 @@ func (q *request) serve(w http.ResponseWriter, pool *pgxpool.Pool, resource, act
 			switch q.path {
 			case "/baselines":
 				response, err = q.baselines(actor)
+			case "/community-opt-in":
+				response, err = q.delhiOptIn(actor)
 			case "/monitor-security":
 				response, err = q.monitorSecurity(actor)
 			case "/security-notifications":
@@ -164,7 +166,7 @@ func (q *request) serve(w http.ResponseWriter, pool *pgxpool.Pool, resource, act
 		case "deployments":
 			response, err = q.deployments()
 		case "monitors":
-			response, err = q.monitors()
+			response, err = q.monitors(actor)
 		case "status-page":
 			response, err = q.page()
 		case "incidents":

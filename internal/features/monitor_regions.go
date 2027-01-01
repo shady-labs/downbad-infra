@@ -84,6 +84,9 @@ func (q *request) removeObsoleteRegions(id string, v settings) error {
 }
 
 func (q *request) saveMonitorRegions(item object, id string, v settings, now int64) error {
+	if item["delhiCommunity"] != true {
+		delete(item, "delhiCommunity")
+	}
 	if v.kind != "http" {
 		delete(item, "region")
 		delete(item, "regionMode")

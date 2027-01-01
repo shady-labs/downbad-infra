@@ -15,7 +15,7 @@ func regionalReadings(regionParam string) string {
 		"UNION ALL SELECT " + regionSampleColumns + " FROM overline.regional_checks WHERE workspace=$1 AND monitor=$2 AND region=" + regionParam + " AND state<>'gap'"
 }
 
-func (r reader) Regions(ctx context.Context, monitor monitorapi.Monitor, span string) (monitorapi.RegionalHistory, error) {
+func (r reader) Regions(ctx context.Context, monitor monitorapi.Monitor, span string, website bool) (monitorapi.RegionalHistory, error) {
 	out := monitorapi.RegionalHistory{Primary: monitor.Region}
 	if monitor.Type != "http" {
 		return out, monitorapi.ErrNotFound
@@ -26,6 +26,13 @@ func (r reader) Regions(ctx context.Context, monitor monitorapi.Monitor, span st
 	now := time.Now().UnixMilli()
 	for _, region := range append([]string{monitor.Region}, monitor.SecondaryRegions...) {
 		source, err := r.readRegion(ctx, monitor, region, span, now)
+		if err != nil {
+			return out, err
+		}
+		out.Sources = append(out.Sources, source)
+	}
+	if monitor.DelhiCommunity {
+		source, err := r.readDelhi(ctx, monitor, span, now, website)
 		if err != nil {
 			return out, err
 		}

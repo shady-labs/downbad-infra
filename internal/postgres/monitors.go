@@ -24,7 +24,7 @@ const columns = `m.id,m.name,m.kind,CASE WHEN m.kind='http' THEN m.region ELSE '
    CASE WHEN c.id IS NULL THEN 'status' ELSE 'both' END
  WHEN c.id IS NOT NULL THEN 'radar' ELSE 'private' END,
  CASE WHEN m.kind='http' THEN m.region_mode ELSE '' END,
- ARRAY(SELECT mr.region FROM overline.monitor_regions mr WHERE mr.workspace=m.workspace AND mr.monitor=m.id AND NOT mr.auto_candidate ORDER BY mr.region)`
+ ARRAY(SELECT mr.region FROM overline.monitor_regions mr WHERE mr.workspace=m.workspace AND mr.monitor=m.id AND NOT mr.auto_candidate ORDER BY mr.region),m.delhi_community`
 
 // The status page can show paused monitors. Radar only shows active,
 // explicitly listed checks while the workspace page is enabled.
@@ -41,7 +41,7 @@ func scanMonitor(row scanner, includeRecent bool) (monitorapi.Monitor, error) {
 	fields := []any{
 		&item.ID, &item.Name, &item.Type, &item.Region, &item.CoverageGap, &item.Target, &item.Status, &item.IntervalSeconds,
 		&item.TimeoutSeconds, &item.SlowMS, &item.FailureThreshold, &item.ConsecutiveFailures, &item.Published, &item.Paused,
-		&item.CheckedAt, &item.CreatedAt, &heartbeat, &item.Visibility, &item.RegionMode, &item.SecondaryRegions,
+		&item.CheckedAt, &item.CreatedAt, &heartbeat, &item.Visibility, &item.RegionMode, &item.SecondaryRegions, &item.DelhiCommunity,
 	}
 	if includeRecent {
 		fields = append(fields, &recent)

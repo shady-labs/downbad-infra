@@ -12,7 +12,9 @@ import (
 
 type testReader struct{}
 
-func (testReader) Regions(context.Context, Monitor, string) (RegionalHistory, error) {
+func (testReader) DelhiBeta(context.Context, string) (*DelhiBeta, error) { return nil, nil }
+
+func (testReader) Regions(context.Context, Monitor, string, bool) (RegionalHistory, error) {
 	return RegionalHistory{}, nil
 }
 

@@ -62,13 +62,23 @@ func (p *Pilot) Control(ctx context.Context, action string) error {
 // enforced synchronously on every request regardless of scheduler health.
 func (p *Pilot) Sweep(ctx context.Context) error {
 	_, err := p.locked(ctx, func(tx pgx.Tx, s *slot, now int64) (response, error) {
+		if _, err := tx.Exec(ctx, `WITH expired AS (DELETE FROM overline.community_customer_jobs WHERE issued<=$1-172800)
+ DELETE FROM overline.community_customer_audit WHERE at<=$1-7776000`, now); err != nil {
+			return response{}, err
+		}
 		if s.device == "" {
 			return response{}, nil
 		}
 		if now >= s.stop+86400 || s.revokedAt > 0 && now >= s.revokedAt+86400 || s.state == "invited" && now >= s.expires {
 			return response{}, erase(ctx, tx)
 		}
+
 		if s.ongoing() {
+			if _, err := tx.Exec(ctx, `UPDATE overline.community_host SET review_hash=NULL,review_session_hash=NULL,review_session_id='',review_session_until=0
+ WHERE slot AND (review_hash IS NULL OR review_until<=$1) AND review_session_until<=$1
+ AND (review_hash IS NOT NULL OR review_session_hash IS NOT NULL)`, now); err != nil {
+				return response{}, err
+			}
 			if _, err := tx.Exec(ctx, "SELECT overline.expire_community_jobs()"); err != nil {
 				return response{}, err
 			}
