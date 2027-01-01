@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -50,12 +49,7 @@ func (h *handler) confirmEmail(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		local, domain, _ := strings.Cut(address, "@")
-		prefix := ""
-		if len(local) > 1 {
-			prefix = local[:1]
-		}
-		apihttp.DashboardJSON(w, 200, object{"workspace": name, "slug": workspace, "address": prefix + "•••@" + domain})
+		apihttp.DashboardJSON(w, 200, object{"workspace": name, "slug": workspace, "address": maskAddress(address)})
 		return nil
 	case "stop":
 		err = pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {

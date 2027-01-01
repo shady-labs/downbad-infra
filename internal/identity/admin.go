@@ -30,11 +30,12 @@ type administrator struct {
 func authorized(ctx context.Context, tx pgx.Tx, token string, now int64) (administrator, error) {
 	actor := administrator{Hash: digest(token)}
 	var expires, granted int64
-	err := tx.QueryRow(ctx, `SELECT s.user_id,s.expires,a.granted,a.owner_since,u.handle
+	var method string
+	err := tx.QueryRow(ctx, `SELECT s.user_id,s.expires,a.granted,a.owner_since,u.handle,s.method
   FROM overline.app_sessions s JOIN overline.app_users u ON s.user_id=u.id
   JOIN overline.platform_admins a ON a.user_id=s.user_id
   WHERE s.token_hash=$1 AND s.expires>$2 AND NOT u.suspended`, actor.Hash, now).
-		Scan(&actor.ID, &expires, &granted, &actor.OwnerSince, &actor.Handle)
+		Scan(&actor.ID, &expires, &granted, &actor.OwnerSince, &actor.Handle, &method)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return actor, fail(403, "Platform administrator access required.")
 	}
@@ -43,7 +44,8 @@ func authorized(ctx context.Context, tx pgx.Tx, token string, now int64) (admini
 	}
 	issued := expires - sessionLife.Milliseconds()
 	actor.Until = issued + time.Hour.Milliseconds()
-	if issued < granted || (actor.OwnerSince != nil && issued < *actor.OwnerSince) || now >= actor.Until {
+	// An email link proves only the inbox. Administration needs a passkey.
+	if method != "passkey" || issued < granted || (actor.OwnerSince != nil && issued < *actor.OwnerSince) || now >= actor.Until {
 		return actor, fail(401, "Sign in again with your passkey.")
 	}
 	return actor, nil

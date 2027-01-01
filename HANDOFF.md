@@ -2,6 +2,12 @@
 
 ## Current priorities and pending decisions
 
+**1 Jan 2027 UTC** · Email sign-in, API half. The web half is shady-labs/downbad-interface `feat/email-sign-in`, released after this API. Email becomes a second sign-in method beside passkeys; there is no password. GitHub sign-in follows separately.
+
+- Scope: migration 052 adds `app_emails` (one verified address per account), `email_sign_in_links` and `app_sessions.method` (`passkey` default, or `email`). New routes `POST /app/auth/email/{request,preview,use,add,remove}` and `POST /app/auth/passkeys/first`. `request` answers 202 for every address. Links work once for 15 minutes; the worker derives the proof and stores only its digest. Platform admin access requires a passkey session. See the [README section](README.md#email-sign-in).
+- Checks: unit tests ran locally (address validation, masking, email rendering, full `go test ./...` and vet). TestEmailSignInLifecycle needs disposable TLS PostgreSQL and runs in CI; Docker was not available locally.
+- Release: not merged or deployed. Verify the migration, API and worker health beyond 90 seconds, then one real link end to end before releasing web. Rollback: first `DELETE FROM overline.app_sessions WHERE method='email'` (the previous API ignores the method, so an email session would regain admin access), then revert. The schema is additive.
+
 **1 Jan 2027 UTC** · [Community contributions](https://github.com/shady-labs/downbad-interface/issues/135) add a passkey account, signed pairing, review and host controls over the existing probe builds. Migration 051 adds a separate first-party queue and observation store. See the [contract and operator guide](docs/community-contributors.md).
 
 - API precedes web. Verify the migration, health, sustained worker cadence and the closed public view. Keep applications closed pending [acceptance evidence #165](https://github.com/shady-labs/downbad-infra/issues/165). Leave Delhi customer dispatch off.

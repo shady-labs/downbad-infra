@@ -57,6 +57,8 @@ func (h *handler) passkeyFlow(w http.ResponseWriter, r *http.Request, token, ste
 	}
 	var kind string
 	switch step {
+	case "first":
+		return h.firstPasskey(w, r, user, binding)
 	case "label":
 		return h.labelPasskey(w, r, data, binding)
 	case "list":

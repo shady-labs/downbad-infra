@@ -51,6 +51,7 @@ type Payload struct {
 type delivery struct {
 	id, recipient, address, event, lease string
 	created                              int64
+	expires                              int64 // sign-in links only
 	attempts                             int
 	data                                 Payload
 	invite                               invitation
@@ -191,6 +192,27 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 		c.Note = "The link works once. Accepting needs a pninefive account with a passkey, and nothing is shared with you until you accept. If you didn’t expect this, ignore this email."
 		c.CTA = "Review invitation"
 		c.Link = s.origin + "/app#invite=" + s.inviteToken(d.invite.organization, d.id)
+	case "sign-in", "sign-up", "add-email":
+		c.Workspace = "pninefive"
+		c.Expiry = time.UnixMilli(d.expires).UTC().Format("15:04 UTC on 02 Jan 2006")
+		c.Link = s.origin + "/app#email-sign-in=" + s.signInToken(d.id)
+		switch d.event {
+		case "sign-in":
+			c.Title = "Sign in to pninefive"
+			c.Body = "Open the link, then select “Sign in” to open your dashboard."
+			c.CTA = "Sign in"
+			c.Note = "The link works once. If you didn’t ask to sign in, ignore this email. Nobody can sign in without this link."
+		case "sign-up":
+			c.Title = "Create your pninefive account"
+			c.Body = "Open the link to choose a name and username. Your account is created only when you finish."
+			c.CTA = "Create account"
+			c.Note = "The link works once. If you didn’t ask for an account, ignore this email and nothing is created."
+		default:
+			c.Title = "Confirm your sign-in email"
+			c.Body = "Confirm this address to use it for signing in to your pninefive account."
+			c.CTA = "Confirm email"
+			c.Note = "The link works once. If you didn’t add this address, ignore this email and it won’t be added."
+		}
 	case "test":
 		c.Title = "Test notification"
 		c.Body = "This is a test from the " + c.Workspace + " workspace. No incident was opened."
@@ -259,11 +281,12 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 	default:
 		return content{}, fmt.Errorf("invalid email event")
 	}
-	if d.event != "verify" && d.event != "invite" {
+	account := d.event == "sign-in" || d.event == "sign-up" || d.event == "add-email"
+	if d.event != "verify" && d.event != "invite" && !account {
 		c.CTA += " · sign-in required"
 		c.Details = append(c.Details, d.data.Measurements...)
 	}
-	if d.event != "verify" && d.recipient != "" {
+	if d.event != "verify" && !account && d.recipient != "" {
 		c.StopLink = s.origin + "/app#stop-email=" + s.stopToken(workspace, d.recipient)
 	}
 	return c, nil

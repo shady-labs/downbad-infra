@@ -351,6 +351,19 @@ func (w *Worker) emailCycle(ctx context.Context, now time.Time, cursor, limit in
 			}
 		})
 	}
+	// Sign-in links are waited on by a person at the sign-in page.
+	links, err := w.email.ClaimSignInLinks(ctx, w.pool, w.now(), limit)
+	if err != nil {
+		outcome = errors.Join(outcome, err)
+	}
+	limit -= len(links)
+	for _, j := range links {
+		wg.Go(func() {
+			if err := j.Run(ctx, w.now); err != nil {
+				failures <- err
+			}
+		})
+	}
 	for i := range tenants {
 		if ctx.Err() != nil {
 			outcome = errors.Join(outcome, ctx.Err())

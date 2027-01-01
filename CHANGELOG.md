@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Sign in or create an account with a one-time email link as an alternative to a passkey. Accounts add one verified sign-in email; the request answers the same for every address, links work once for 15 minutes and only their digest is stored. Administrator access still requires a passkey session. Migration 052 is additive.
+
 - Add a signed community probe application flow with passkey accounts, platform-admin review, private first-party results and volunteer pause and removal. Application intake is closed by default.
 
 - Add host approval, DNS-verified project admission and private opt-in Delhi diagnostics. Customer dispatch starts closed.
