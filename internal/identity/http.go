@@ -47,6 +47,7 @@ type handler struct {
 	origin, sessionName, challengeName string
 	secure, vercel, scheduled          bool
 	web, original, related             *webauthn.WebAuthn
+	github                             githubLogin
 	dashboard                          func(http.ResponseWriter, *http.Request, string)
 }
 
@@ -72,6 +73,7 @@ func New(pool *pgxpool.Pool, origin string, dashboard func(http.ResponseWriter, 
 		pool: pool, origin: origin, web: web, dashboard: dashboard,
 		sessionName: prefix + "session", challengeName: prefix + "challenge",
 		secure: u.Scheme == "https", vercel: vercel, scheduled: os.Getenv("OVERLINE_TICK_SECRET") != "",
+		github: githubLoginProvider(),
 	}
 	if origin != brand.Pilot {
 		return primary, nil
@@ -296,6 +298,8 @@ func (h *handler) auth(w http.ResponseWriter, r *http.Request, token, path strin
 		return err
 	}
 	switch path {
+	case "/app/auth/github/start", "/app/auth/github/finish", "/app/auth/github/create", "/app/auth/github/unlink":
+		return h.githubAuth(w, r, token, strings.TrimPrefix(path, "/app/auth/github/"), data)
 	case "/app/auth/email/request", "/app/auth/email/preview", "/app/auth/email/use", "/app/auth/email/add", "/app/auth/email/remove":
 		return h.emailAuth(w, r, token, strings.TrimPrefix(path, "/app/auth/email/"), data)
 	case "/app/auth/passkeys/first", "/app/auth/passkeys/window-options", "/app/auth/passkeys/label", "/app/auth/passkeys/list", "/app/auth/passkeys/options", "/app/auth/passkeys/register", "/app/auth/passkeys/verify":

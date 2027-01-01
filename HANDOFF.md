@@ -2,11 +2,18 @@
 
 ## Current priorities and pending decisions
 
-**1 Jan 2027 UTC** · Email sign-in, API half. The web half is shady-labs/downbad-interface `feat/email-sign-in`, released after this API. Email becomes a second sign-in method beside passkeys; there is no password. GitHub sign-in follows separately.
+**1 Jan 2027 UTC** · GitHub sign-in, API half. The web half is shady-labs/downbad-interface `feat/github-sign-in`, released after this API. GitHub becomes a third sign-in method from a separate OAuth App with no scopes, unrelated to the import GitHub App.
+
+- Scope: migration 053 widens `app_sessions.method` and `app_challenges.kind` and adds `app_github_accounts` (one GitHub ID per account). New routes `POST /app/auth/github/{start,finish,create,unlink}`; sessions report `githubSignIn` and `user.github`. The access token is used once to read the ID and login and is never stored. Accounts are never matched by email. Platform admin access still requires a passkey session. See the [README section](README.md#github-sign-in).
+- Setup (owner): create a GitHub OAuth App with callback `https://pninefive.xyz/app?sign-in=github`, then set production `PNINEFIVE_GITHUB_LOGIN_CLIENT_ID` and `PNINEFIVE_GITHUB_LOGIN_CLIENT_SECRET`. Without both, every route answers 404 and the web hides the button.
+- Checks: vet and `go test ./...` locally; TestGitHubSignInLifecycle runs against disposable PostgreSQL in CI with a fake GitHub provider.
+- Release: not merged or deployed. Verify migration 053 and health, set the env vars, then sign in with a real GitHub account before releasing web. Rollback: first `DELETE FROM overline.app_sessions WHERE method='github'`, then revert. The schema is additive.
+
+**1 Jan 2027 UTC** · Email sign-in, API half. Released in #217 (88d29b4). The web half is shady-labs/downbad-interface `feat/email-sign-in`, released after this API. Email becomes a second sign-in method beside passkeys; there is no password. GitHub sign-in follows separately.
 
 - Scope: migration 052 adds `app_emails` (one verified address per account), `email_sign_in_links` and `app_sessions.method` (`passkey` default, or `email`). New routes `POST /app/auth/email/{request,preview,use,add,remove}` and `POST /app/auth/passkeys/first`. `request` answers 202 for every address. Links work once for 15 minutes; the worker derives the proof and stores only its digest. Platform admin access requires a passkey session. See the [README section](README.md#email-sign-in).
 - Checks: unit tests ran locally (address validation, masking, email rendering, full `go test ./...` and vet). TestEmailSignInLifecycle needs disposable TLS PostgreSQL and runs in CI; Docker was not available locally.
-- Release: not merged or deployed. Verify the migration, API and worker health beyond 90 seconds, then one real link end to end before releasing web. Rollback: first `DELETE FROM overline.app_sessions WHERE method='email'` (the previous API ignores the method, so an email session would regain admin access), then revert. The schema is additive.
+- Release: deployed; route live, health online beyond 90 seconds. One real link end to end is still unverified. Rollback: first `DELETE FROM overline.app_sessions WHERE method='email'` (the previous API ignores the method, so an email session would regain admin access), then revert. The schema is additive.
 
 **1 Jan 2027 UTC** · [Community contributions](https://github.com/shady-labs/downbad-interface/issues/135) add a passkey account, signed pairing, review and host controls over the existing probe builds. Migration 051 adds a separate first-party queue and observation store. See the [contract and operator guide](docs/community-contributors.md).
 
