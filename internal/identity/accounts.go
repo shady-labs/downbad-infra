@@ -41,7 +41,8 @@ func (h *handler) session(ctx context.Context, token string) (object, error) {
 	}
 	var body object
 	err := h.pool.QueryRow(ctx, `SELECT jsonb_build_object(
- 'user',jsonb_build_object('name',u.name,'handle',u.handle),
+ 'user',jsonb_build_object('name',u.name,'handle',u.handle,'email',(SELECT e.email FROM overline.app_emails e WHERE e.user_id=u.id),
+ 'passkeys',EXISTS(SELECT 1 FROM overline.app_passkeys p WHERE p.user_id=u.id)),
  'admin',EXISTS(SELECT 1 FROM overline.platform_admins a WHERE a.user_id=u.id),
  'workspace',jsonb_build_object('slug',w.slug,'name',w.name,'pilot',w.self_serve),
  'workspaces',(SELECT jsonb_agg(jsonb_build_object('slug',mw.slug,'name',mw.name,'organization',mw.organization) ORDER BY m.joined,mw.slug)
@@ -162,30 +163,20 @@ func available(ctx context.Context, q queryer, handle string) error {
 
 // Rotate the old cookie's database session in the same transaction as the
 // credential counter (or new account) so a failed login can't revoke it.
-func insertSession(ctx context.Context, tx pgx.Tx, user, workspace, prior, token string) error {
+func insertSession(ctx context.Context, tx pgx.Tx, user, workspace, prior, token, method string) error {
 	if prior != "" {
 		if _, err := tx.Exec(ctx, "DELETE FROM overline.app_sessions WHERE token_hash=$1", digest(prior)); err != nil {
 			return err
 		}
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO overline.app_sessions(token_hash,user_id,workspace,expires) VALUES($1,$2,$3,$4)`,
-		digest(token), user, workspace, time.Now().Add(sessionLife).UnixMilli())
+	_, err := tx.Exec(ctx, `INSERT INTO overline.app_sessions(token_hash,user_id,workspace,expires,method) VALUES($1,$2,$3,$4,$5)`,
+		digest(token), user, workspace, time.Now().Add(sessionLife).UnixMilli(), method)
 	return err
 }
 
 func (h *handler) createAccount(ctx context.Context, user account, cred *webauthn.Credential, prior, token, scope string) error {
 	return pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
-		if err := lock(ctx, tx, "app_signup_gate"); err != nil {
-			return err
-		}
-		if err := available(ctx, tx, user.Handle); err != nil {
-			return err
-		}
-		var b [8]byte
-		rand.Read(b[:])
-		slug := "team-" + hex.EncodeToString(b[:])
-		now := time.Now().UnixMilli()
-		_, err := tx.Exec(ctx, `INSERT INTO overline.app_users(id,handle,name,created) VALUES($1,$2,$3,$4)`, user.ID, user.Handle, user.Name, now)
+		slug, now, err := newAccount(ctx, tx, user)
 		if err != nil {
 			return err
 		}
@@ -205,16 +196,32 @@ func (h *handler) createAccount(ctx context.Context, user account, cred *webauth
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO overline.workspaces(slug,token_hash,name,created,self_serve)
-   VALUES($1,$2,$3,$4,true)`, slug, digest(opaque()), user.Name, now)
-		if err != nil {
-			return err
-		}
-		if _, err = tx.Exec(ctx, `INSERT INTO overline.app_members(user_id,workspace,joined) VALUES($1,$2,$3)`, user.ID, slug, now); err != nil {
-			return err
-		}
-		return insertSession(ctx, tx, user.ID, slug, prior, token)
+		return insertSession(ctx, tx, user.ID, slug, prior, token, "passkey")
 	})
+}
+
+// newAccount creates the user, their first workspace and its membership under
+// the signup gate. The caller adds a sign-in method and the session.
+func newAccount(ctx context.Context, tx pgx.Tx, user account) (slug string, now int64, err error) {
+	if err = lock(ctx, tx, "app_signup_gate"); err != nil {
+		return
+	}
+	if err = available(ctx, tx, user.Handle); err != nil {
+		return
+	}
+	var b [8]byte
+	rand.Read(b[:])
+	slug = "team-" + hex.EncodeToString(b[:])
+	now = time.Now().UnixMilli()
+	if _, err = tx.Exec(ctx, `INSERT INTO overline.app_users(id,handle,name,created) VALUES($1,$2,$3,$4)`, user.ID, user.Handle, user.Name, now); err != nil {
+		return
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO overline.workspaces(slug,token_hash,name,created,self_serve)
+   VALUES($1,$2,$3,$4,true)`, slug, digest(opaque()), user.Name, now); err != nil {
+		return
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO overline.app_members(user_id,workspace,joined) VALUES($1,$2,$3)`, user.ID, slug, now)
+	return
 }
 
 func (h *handler) login(ctx context.Context, key storedKey, next int64, prior, token string) error {
@@ -235,14 +242,7 @@ func (h *handler) login(ctx context.Context, key storedKey, next int64, prior, t
 		if err != nil {
 			return err
 		}
-		var member string
-		err = tx.QueryRow(ctx, `SELECT workspace FROM overline.app_members WHERE user_id=$1
-    ORDER BY (workspace=(SELECT workspace FROM overline.app_sessions
-    WHERE token_hash=$2 AND user_id=$1 AND expires>$3)) DESC,joined DESC,workspace LIMIT 1`,
-			key.UserID, digest(prior), time.Now().UnixMilli()).Scan(&member)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fail(403, "There is no workspace for this account.")
-		}
+		member, err := memberWorkspace(ctx, tx, key.UserID, prior)
 		if err != nil {
 			return err
 		}
@@ -250,6 +250,19 @@ func (h *handler) login(ctx context.Context, key storedKey, next int64, prior, t
           rp_scope=NULLIF($4,'') WHERE id=$1`, key.ID, next, time.Now().UnixMilli(), passkeyScope(h.web)); err != nil {
 			return err
 		}
-		return insertSession(ctx, tx, key.UserID, member, prior, token)
+		return insertSession(ctx, tx, key.UserID, member, prior, token, "passkey")
 	})
+}
+
+// Keep the workspace the old cookie had open, else the most recently joined.
+func memberWorkspace(ctx context.Context, tx pgx.Tx, user, prior string) (string, error) {
+	var member string
+	err := tx.QueryRow(ctx, `SELECT workspace FROM overline.app_members WHERE user_id=$1
+    ORDER BY (workspace=(SELECT workspace FROM overline.app_sessions
+    WHERE token_hash=$2 AND user_id=$1 AND expires>$3)) DESC,joined DESC,workspace LIMIT 1`,
+		user, digest(prior), time.Now().UnixMilli()).Scan(&member)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", fail(403, "There is no workspace for this account.")
+	}
+	return member, err
 }

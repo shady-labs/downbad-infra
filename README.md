@@ -299,6 +299,15 @@ Each command prints a workspace key once. Store it privately and send it as a be
 
 Alternatively, run **docker compose up --build** with a database reachable from the container. Compose runs the API and worker in a single unprivileged container on 127.0.0.1:4388. Only use a dedicated database without Cron. The web client runs separately.
 
+## Email sign-in
+
+Email is a second sign-in method beside passkeys; there is no password. An account has at most one verified sign-in email (`overline.app_emails`).
+
+- `POST /app/auth/email/request` `{email}` always answers 202. A verified address gets a sign-in link, an unknown one a signup link, a suspended one nothing. Limits: 3 links per address and 10 per client in 15 minutes, 100 queued overall, and a shared daily `sign-in` email allowance.
+- The worker emails `/app#email-sign-in=<proof>`, an HMAC of the link ID; only its digest is stored. `preview` `{token}` reads without consuming. `use` `{token, name?, handle?}` consumes it once within 15 minutes: it signs in, creates the account (a rejected username keeps the link) or confirms an added address, and deletes every other link for that address.
+- Signed in, `add` `{email}` sends a confirmation link (another account's address answers 202 and sends nothing) and `remove` refuses while the account has no passkey.
+- `app_sessions.method` records `passkey` or `email`. Platform administration requires `passkey`. `POST /app/auth/passkeys/first` saves the first passkey of an account without one, only within 15 minutes of signing in.
+
 ## Embeddable system stats widgets
 
 A workspace can publish read-only CPU, memory, disk and network readings for one server and embed them on any website with an `<iframe>` ([#210](https://github.com/shady-labs/downbad-infra/issues/210)). Widgets never carry an API key. Each widget has its own random public ID: 26 characters of lowercase base32 (128 bits), never derived from the server ID. The web builder and the embed page live in the web repository and ship after this API.
